@@ -56,6 +56,7 @@ void zeldaKidnappedState1__substateC_hook(GB *gb);
 void zeldaKidnappedState1__substateD_hook(GB *gb);
 void zeldaKidnappedState1__substateE_hook(GB *gb);
 void zeldaKidnappedState1__substateF_hook(GB *gb);
+static void zeldaKidnappedState1__substate10(GB *gb, uint16_t sp0_);
 void zeldaKidnappedState1__substate11_hook(GB *gb);
 void zeldaKidnappedState1__substate12_hook(GB *gb);
 void zeldaKidnappedState1__substate13_hook(GB *gb);
@@ -367,7 +368,7 @@ void zeldaKidnappedState1__runStates_hook(GB *gb) {
     else if (jt_ == b_+294) { zeldaKidnappedState1__substateD_hook(gb); return; }
     else if (jt_ == b_+303) { zeldaKidnappedState1__substateE_hook(gb); return; }
     else if (jt_ == b_+315) { zeldaKidnappedState1__substateF_hook(gb); return; }
-    else if (jt_ == b_+333) { HANDOFF(b_+333); }
+    else if (jt_ == b_+333) { zeldaKidnappedState1__substate10(gb, sp0_); return; }
     else if (jt_ == b_+354) { zeldaKidnappedState1__substate11_hook(gb); return; }
     else if (jt_ == b_+377) { zeldaKidnappedState1__substate12_hook(gb); return; }
     else if (jt_ == b_+386) { zeldaKidnappedState1__substate13_hook(gb); return; }
@@ -616,7 +617,23 @@ void zeldaKidnappedState1__substateF_hook(GB *gb) {
   CYC(b_+326, b_+327); alu_xor(gb, A);
   CYC(b_+327, b_+330); mem_wr(gb, wTmpcbb4, A);
   CALL_C(b_+330, linkedCutscene_incSubstate_hook, SYM(linkedCutscene_incSubstate), b_+333);
-  HANDOFF(b_+333);
+  zeldaKidnappedState1__substate10(gb, sp0_);
+}
+
+// Twinrova's lightning effect runs over several frames. Clear the scene once it finishes.
+static void zeldaKidnappedState1__substate10(GB *gb, uint16_t sp0_) {
+  BASE(zeldaKidnappedState1);
+  CALL_C(b_+333, func_7b48_hook, SYM(func_7b48), b_+336);
+  if (!(F & FZ)) { CYCT(b_+336, b_+337); ret_effect(gb); return; }
+  CYC(b_+336, b_+337);
+  CALL_C(b_+337, clearDynamicInteractions_hook, SYM(clearDynamicInteractions), b_+340);
+  CYC(b_+340, b_+343); SET_HL(wTmpcfc0_genericCutscene_state);
+  CYC(b_+343, b_+345); mem_wr(gb, HL, mem_rd(gb, HL) & ~0x01);
+  CYC(b_+345, b_+346); alu_xor(gb, A);
+  CYC(b_+346, b_+349); mem_wr(gb, wTmpcfc0_genericCutscene_cfc6, A);
+  CYC(b_+349, b_+351); A = 0x04;
+  CYC(b_+351, b_+354);
+  TAIL(linkedCutscene_aIntoCBB5_incSubstate);
 }
 
 void zeldaKidnappedState1__substate11_hook(GB *gb) {
