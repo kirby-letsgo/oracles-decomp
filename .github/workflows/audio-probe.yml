@@ -1,0 +1,47 @@
+name: Linux audio test build
+on:
+  push:
+    branches: [codex/bazzite-audio-test]
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      ORACLES_VERSION: "1.0.12"
+    steps:
+      - uses: actions/checkout@v5
+      - run: tools/linux_deps.sh
+      - name: Build (x86_64)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DORACLES_SDL_VENDORED=ON -DORACLES_VERSION="$ORACLES_VERSION"
+          cmake --build build --target oracles-native test_ui
+          ./build/test_ui
+      - name: Package (AppImage)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          tools/apt_install.sh file
+          curl -sSLo linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy
+          mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
+          cp icon/oracles-256.png AppDir/usr/share/icons/hicolor/256x256/apps/oracles.png
+          mkdir -p AppDir/usr/share/oracles
+          python3 tools/audio_probe_tone.py AppDir/usr/share/oracles/wake.wav
+          ./linuxdeploy --appdir AppDir --executable build/oracles-native \
+            --desktop-file packaging/oracles.desktop --icon-file icon/oracles-256.png --output appimage
+          mv Oracles-*.AppImage Oracles-audio-test-x86_64.AppImage
+      - uses: actions/upload-artifact@v7
+        with: { name: Oracles-audio-test-linux, path: Oracles-audio-test-x86_64.AppImage }
+
+  test:
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with: { name: Oracles-audio-test-linux }
+      - run: tools/apt_install.sh pipewire pipewire-bin pipewire-pulse wireplumber pulseaudio-utils dbus-daemon libasound2-plugins
+      - run: |
+          chmod +x Oracles-audio-test-x86_64.AppImage
+          dbus-run-session -- bash tools/test_linux_audio_probe.sh "$PWD/Oracles-audio-test-x86_64.AppImage"

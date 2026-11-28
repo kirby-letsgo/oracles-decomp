@@ -2234,6 +2234,8 @@ static void write_crash_log(const GB *gb, const char *dir, const char *game, boo
 static struct { PauseMenu *menu; int tap; } pause_ui;
 static void pause_layer(const GuiFrame *f) { pause_ui.tap = gui_pause(pause_ui.menu, &gui_t, f); }
 
+#include "audio_probe.h"
+
 static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const GameStart *gs) {
   char dir[1100], path[1300];
   snprintf(dir, sizeof dir, "%s%s", gs->cache, gs->game);
@@ -2271,9 +2273,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
   char title[64];
   snprintf(title, sizeof title, "Oracle of %s", ages ? "Ages" : "Seasons");
   SDL_SetWindowTitle(win, title);
-  SDL_AudioSpec spec = {SDL_AUDIO_S16, 2, APU_SAMPLE_RATE};
-  SDL_AudioStream *audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-  if (audio) { SDL_SetAudioStreamGain(audio, volume_gain(false)); SDL_ResumeAudioStreamDevice(audio); }
+  SDL_AudioStream *audio = probe_open(gs->cache, volume_gain(false));
 
   static uint8_t rgb[FB_W * FB_H * 3], paused_rgb[FB_W * FB_H * 3];
   static int16_t samples[APU_RING * 2];
@@ -2337,6 +2337,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
   playing = gs->game;
 
   for (bool running = end != GAME_FAILED; running && !gb->hung;) {
+    probe_tick(audio);
 #ifdef __ANDROID__
     uint8_t companion_glyphs[HUD_SLOTS];
     hud_glyphs(companion_glyphs);
@@ -2353,6 +2354,11 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
     if (sync_cfg.code[0] && sync_should_retry()) sync_start(&sync_cfg, app_cache, rom_id(app_cache, !is_ages(gs->game)));
     SDL_Event ev;
     while (poll_event(&ev)) {
+      if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_F8 && !ev.key.repeat) {
+        probe_wake();
+        show_status("Audio wake test");
+        continue;
+      }
       if (ev.type == SDL_EVENT_QUIT) {
         release_item_buttons(gb);
         if (mode == MODE_PAUSED) { end = GAME_QUIT; running = false; if (parked) slot_save(gb, dir, SLOT_AUTO, paused_rgb); }
@@ -2522,7 +2528,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
       while (!gb->hung && (int64_t)(now - ff_due) >= 0) {
         features_frame(gb); gb_run_frame(gb); frames++; ff_due += GB_FRAME_NS / settings.ff_speed;
         uint32_t n = apu_read_samples(&gb->apu, samples, APU_RING);
-        if (audio && SDL_GetAudioStreamQueued(audio) <= AUDIO_TARGET_BYTES * ff_ratio) SDL_PutAudioStreamData(audio, samples, n * 4);
+        if (audio && SDL_GetAudioStreamQueued(audio) <= AUDIO_TARGET_BYTES * ff_ratio) probe_play(audio, samples, n);
       }
       oracles_frame_wait();
     } else {
@@ -2568,7 +2574,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
       save_from = NO_SAVE;
     }
     uint32_t n = apu_read_samples(&gb->apu, samples, APU_RING);
-    if (audio && mode == MODE_PLAY) SDL_PutAudioStreamData(audio, samples, n * 4);
+    if (audio && mode == MODE_PLAY) probe_play(audio, samples, n);
     framebuffer_to_rgb(display_frame.framebuffer, rgb);
     present_game(ren, gb->sample, rgb, !ages, rom, rom_size);
     apply_mod_writes(gb);
@@ -2592,6 +2598,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
   release_item_buttons(gb);
   session.gb = NULL;
   playing = NULL;
+  probe_close();
   if (audio) SDL_DestroyAudioStream(audio);
   SDL_SetWindowTitle(win, "Oracles");
   // Closes every mod's Lua state now rather than leaving them alive (with handlers registered
@@ -2634,6 +2641,7 @@ static void stderr_to_logcat(void) {
 #endif
 
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "--audio-probe-selftest")) return probe_selftest();
   const char *rom_arg = NULL, *game_arg = NULL, *cache_arg = NULL;
   int file_arg = -1, state_arg = -1;
   bool file_given = false, latest = false;
