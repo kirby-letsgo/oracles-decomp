@@ -93,7 +93,7 @@ static int probe_selftest(void) {
   if (audio) {
     Sint16 samples[2 * 512];
     unsigned phase = 0;
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 600; i++) {
       for (int j = 0; j < 512; j++, phase++)
         samples[2*j] = samples[2*j+1] = (phase / 50 % 2) ? 1200 : -1200;
       if (SDL_GetAudioStreamQueued(audio) < 8192) probe_play(audio, samples, 512);
