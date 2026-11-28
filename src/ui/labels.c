@@ -1,6 +1,7 @@
 #include "ui/labels.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 const char *const pad_style_keys[STYLES] = {"auto", "nintendo", "xbox", "playstation"};
 
@@ -58,4 +59,39 @@ uint8_t hud_slot_glyph(InputDevice d, PadStyle resolved, const Bindings *b, HudS
   if (d == DEVICE_KEYBOARD) g = key_glyph(b->key[a][0]);
   else if (d == DEVICE_PAD && resolved != STYLE_NINTENDO) g = pad_glyph(resolved, b->pad[a]);
   return g ? g : (uint8_t)slot_letter[slot];
+}
+
+void hud_six_pad_layout(PadStyle style, const Bindings *b, uint8_t glyph[HUD_SLOTS], uint8_t *order) {
+  // These slot ids double as the positions of their printed Nintendo buttons.
+  static const HudSlot face_position[PAD_FACES] = {HUD_B, HUD_A, HUD_Y, HUD_X};
+  bool placed[HUD_SLOTS] = {false};
+  if (order) memset(order, HUD_SLOTS, HUD_SLOTS);
+  for (int slot = 0; slot < HUD_SLOTS; slot++) {
+    int button = b->pad[slot_action[slot]];
+    HudSlot position = HUD_SLOTS;
+    glyph[slot] = slot_letter[slot];
+    if (button >= PAD_SOUTH && button <= PAD_NORTH) {
+      position = face_position[button];
+      glyph[slot] = style == STYLE_NINTENDO ? slot_letter[position] : pad_glyph(style, button);
+    } else if (button == PAD_LB || button == PAD_LEFT_TRIGGER) {
+      position = HUD_L;
+      glyph[slot] = 'L';
+    } else if (button == PAD_RB || button == PAD_RIGHT_TRIGGER) {
+      position = HUD_R;
+      glyph[slot] = 'R';
+    }
+    if (order && position != HUD_SLOTS && order[position] == HUD_SLOTS) {
+      order[position] = slot;
+      placed[slot] = true;
+    }
+  }
+  // Stick clicks, unbound items and two bindings on one shoulder still get distinct boxes.
+  if (order) {
+    int next = 0;
+    for (int pos = 0; pos < HUD_SLOTS; pos++) {
+      if (order[pos] != HUD_SLOTS) continue;
+      while (placed[next]) next++;
+      order[pos] = next++;
+    }
+  }
 }

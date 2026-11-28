@@ -4,7 +4,7 @@
 static const char *const filter_labels[FILTERS] = {"Sharp", "Lines", "LCD", "CRT", "xBRZ", "HQX"};
 static const char *const pad_style_labels[STYLES] = {"Auto", "Nintendo", "Xbox", "PlayStation"};
 static const char *const setting_labels[SET_ROWS] = {"Volume", "Screen", "Dual screen", "Scale", "Widescreen", "Dim sides", "Colours", "Fullscreen",
-                                                     "Fast text", "Fast menus", "Fast-forward", "Quick swap", "Holdable items", "Vibration", "Controls", "Pad button names", "Save sync", "Portable", "Version", "Copy error log", "Mods"};
+                                                     "Fast text", "Fast menus", "Fast-forward", "Quick swap", "Holdable items", "Extra item HUD", "Vibration", "Controls", "Pad button names", "Save sync", "Portable", "Version", "Copy error log", "Mods"};
 
 static const char *section_before(int r) {
   switch (r) {
@@ -27,6 +27,7 @@ static int toggle_of(const Settings *s, int r) {
   case SET_FAST_TEXT: v = s->fast_text; break;
   case SET_FAST_MENUS: v = s->fast_menus; break;
   case SET_QUICK_SWAP: v = s->quick_swap; break;
+  case SET_EXTRA_ITEM_HUD: v = s->extra_item_hud; break;
   case SET_DUAL_SCREEN: v = s->dual_screen; break;
   case SET_HAPTICS: v = s->haptics; break;
   case SET_PORTABLE: v = s->portable; break;
@@ -97,7 +98,7 @@ void settings_rows(SettingsMenu *m, const Settings *s, const char *sync_label, c
   tap->volume = -1;
   int sel = (int)m->sel;
   for (int r = 0; r < SET_ROWS; r++) {
-    if (!settings_row_shown(m, (SettingsRow)r)) continue;
+    if (!settings_row_shown(m, s, (SettingsRow)r)) continue;
     const char *sec = section_before(r);
     if (sec) section(t, sec);
     Clay_ElementId id = CLAY_IDI("Setting", r);

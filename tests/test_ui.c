@@ -169,6 +169,8 @@ static void settings_round_trip(void) {
   ASSERT_EQ(s.holdable_items, 4);
   settings_parse(&s, "holdable_items=6\nholdable_items=5\n");
   ASSERT_EQ(s.holdable_items, 6);
+  ASSERT(s.extra_item_hud); // Older six-slot settings keep showing the panel.
+  s.extra_item_hud = false;
   ASSERT(!s.essence_tracker);
   s.essence_tracker = true;
   s.volume = 3; s.filter = FILTER_CRT; s.gbc_colours = true; s.fullscreen = true; s.fill = true;
@@ -182,6 +184,7 @@ static void settings_round_trip(void) {
   settings_default(&back);
   settings_parse(&back, buf);
   ASSERT_EQ(back.holdable_items, 6);
+  ASSERT(!back.extra_item_hud);
   ASSERT_EQ(back.widescreen, WIDE_16_10);
   settings_parse(&back, "widescreen=on\n");
   ASSERT_EQ(back.widescreen, WIDE_16_9);
@@ -227,7 +230,7 @@ static void settings_menu_changes_values(void) {
   settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_UP, &row);
-  ASSERT(!settings_row_shown(&m, SET_MODS));
+  ASSERT(!settings_row_shown(&m, &s, SET_MODS));
   ASSERT_EQ(m.sel, SET_ERROR_LOG);                      // unavailable until a report exists
   ASSERT_EQ(settings_press(&m, &s, UI_ACCEPT, &row), MENU_NONE);
   s.error_log = true;
@@ -255,9 +258,18 @@ static void settings_menu_changes_values(void) {
   settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_ACCEPT, &row);
   ASSERT_EQ(s.holdable_items, 4);
+  ASSERT(!settings_row_shown(&m, &s, SET_EXTRA_ITEM_HUD));
   settings_press(&m, &s, UI_RIGHT, &row);
   ASSERT_EQ(s.holdable_items, 6);
+  ASSERT(settings_row_shown(&m, &s, SET_EXTRA_ITEM_HUD));
+  settings_press(&m, &s, UI_DOWN, &row);
+  ASSERT_EQ(m.sel, SET_EXTRA_ITEM_HUD);
+  settings_press(&m, &s, UI_ACCEPT, &row);
+  ASSERT(!s.extra_item_hud);
+  ASSERT_EQ(s.holdable_items, 6);
+  settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_RIGHT, &row);
+  ASSERT(!settings_row_shown(&m, &s, SET_EXTRA_ITEM_HUD));
   ASSERT_EQ(s.holdable_items, 2);
   settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_ACCEPT, &row);
@@ -295,18 +307,18 @@ static void settings_rows_follow_the_device(void) {
   SettingsRow row;
   settings_default(&s);
   settings_menu_open(&m, false);
-  ASSERT(!settings_row_shown(&m, SET_HAPTICS));
+  ASSERT(!settings_row_shown(&m, &s, SET_HAPTICS));
   m.sel = SET_HOLDABLE_ITEMS;
   settings_press(&m, &s, UI_DOWN, &row);
   ASSERT_EQ(m.sel, SET_CONTROLS);
-  ASSERT(settings_row_shown(&m, SET_FULLSCREEN));
-  ASSERT(settings_row_shown(&m, SET_PAD_STYLE));
-  ASSERT(settings_row_shown(&m, SET_PORTABLE));
+  ASSERT(settings_row_shown(&m, &s, SET_FULLSCREEN));
+  ASSERT(settings_row_shown(&m, &s, SET_PAD_STYLE));
+  ASSERT(settings_row_shown(&m, &s, SET_PORTABLE));
   settings_menu_open(&m, true);                         // a phone: Vibration, and no Fullscreen
-  ASSERT(settings_row_shown(&m, SET_HAPTICS));
-  ASSERT(!settings_row_shown(&m, SET_FULLSCREEN));
-  ASSERT(!settings_row_shown(&m, SET_PORTABLE));        // Android keeps its data where the system says
-  ASSERT(settings_row_shown(&m, SET_ERROR_LOG));
+  ASSERT(settings_row_shown(&m, &s, SET_HAPTICS));
+  ASSERT(!settings_row_shown(&m, &s, SET_FULLSCREEN));
+  ASSERT(!settings_row_shown(&m, &s, SET_PORTABLE));        // Android keeps its data where the system says
+  ASSERT(settings_row_shown(&m, &s, SET_ERROR_LOG));
   m.sel = SET_ERROR_LOG;
   ASSERT_EQ(settings_press(&m, &s, UI_ACCEPT, &row), MENU_NONE);
   s.error_log = true;
@@ -768,6 +780,29 @@ static void upscale_factor_is_capped_at_the_window_scale(void) {
   ASSERT_EQ(memcmp(asked, capped, sizeof asked), 0);
 }
 
+static void six_item_diamond_follows_bindings(void) {
+  Bindings b;
+  bindings_default(&b);
+  uint8_t glyph[HUD_SLOTS], order[HUD_SLOTS];
+  const uint8_t xbox[] = {'Y', 'X', 'A', 'B', 'L', 'R'};
+  const uint8_t nintendo[] = {'X', 'Y', 'B', 'A', 'L', 'R'};
+  const uint8_t ps[] = {HUD_GLYPH_TRIANGLE, HUD_GLYPH_SQUARE, HUD_GLYPH_CROSS, HUD_GLYPH_CIRCLE, 'L', 'R'};
+  const uint8_t *expected[] = {xbox, nintendo, ps};
+  const PadStyle styles[] = {STYLE_XBOX, STYLE_NINTENDO, STYLE_PLAYSTATION};
+  for (int i = 0; i < 3; i++) {
+    hud_six_pad_layout(styles[i], &b, glyph, order);
+    for (int pos = 0; pos < HUD_SLOTS; pos++) ASSERT_EQ(glyph[order[pos]], expected[i][pos]);
+  }
+  bindings_bind_pad(&b, ACT_ITEM_L, 3); // North face button moves the L item to the top.
+  bindings_bind_pad(&b, ACT_B, PAD_RIGHT_TRIGGER);
+  hud_six_pad_layout(STYLE_XBOX, &b, glyph, order);
+  ASSERT_EQ(order[0], HUD_L);
+  ASSERT_EQ(glyph[HUD_L], 'Y');
+  int seen = 0;
+  for (int pos = 0; pos < HUD_SLOTS; pos++) seen |= 1 << order[pos];
+  ASSERT_EQ(seen, (1 << HUD_SLOTS) - 1); // Even two right shoulders and an unbound item all fit.
+}
+
 static void labels_follow_device_style_and_bindings(void) {
   ASSERT_EQ(pad_style_resolve(STYLE_AUTO, STYLE_PLAYSTATION), STYLE_PLAYSTATION);
   ASSERT_EQ(pad_style_resolve(STYLE_AUTO, STYLE_AUTO), STYLE_XBOX);              // no pad seen yet
@@ -835,6 +870,7 @@ int main(void) {
   RUN(upscale_factor_is_capped_at_the_window_scale);
   RUN(a_tap_between_frames_reaches_the_game);
   RUN(bindings_remap_and_persist);
+  RUN(six_item_diamond_follows_bindings);
   RUN(labels_follow_device_style_and_bindings);
   RUN(touch_layout_fits_screens);
   RUN(six_item_panels_fit_phone_insets_and_touch_controls);

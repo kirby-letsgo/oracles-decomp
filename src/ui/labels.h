@@ -12,8 +12,11 @@ typedef enum { DEVICE_KEYBOARD, DEVICE_PAD, DEVICE_TOUCH } InputDevice;
 // (wide/hud.h, WideOptions) read 0 as "the game's own letter".
 enum { HUD_GLYPH_CROSS = 1, HUD_GLYPH_CIRCLE, HUD_GLYPH_SQUARE, HUD_GLYPH_TRIANGLE };
 
-// The four status bar slots, in screen order.
+// Logical item slots. The controller layout can display them in a different order.
 typedef enum { HUD_X, HUD_Y, HUD_B, HUD_A, HUD_L, HUD_R, HUD_SLOTS } HudSlot;
+
+// Six-slot controller HUD. Glyphs are indexed by slot; optional order is top, left, bottom, right, L, R.
+void hud_six_pad_layout(PadStyle style, const Bindings *bindings, uint8_t glyph[HUD_SLOTS], uint8_t *order);
 
 extern const char *const pad_style_keys[STYLES];     // "auto", "nintendo", "xbox", "playstation"
 

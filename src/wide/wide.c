@@ -552,9 +552,10 @@ static void draw_slot_icons(const GBSample *s, const WideOptions *o, const SlotI
 // face buttons. Keep the original-width room clear with one compact extra row.
 static void draw_six_hud(const GBSample *s, const WideOptions *o, const SlotIcons *icons, uint8_t *rgb, int width) {
   if (!icons->show || rd(s, W_OPENED_MENU)) return;
-  static const int column[] = {1, 2, 0, 1, 0, 2}; // X, Y, B, A, L, R
-  static const int tier[] = {1, 2, 2, 3, 0, 0};
+  static const int column[] = {1, 0, 1, 2, 0, 2}; // top, left, bottom, right, L, R
+  static const int tier[] = {1, 2, 3, 2, 0, 0};
   for (int i = 0; i < 6; i++) {
+    int slot = width != FB_W && o->diamond_order ? o->diamond_order[i] : i;
     int left = 1 + 13 * column[i], top = FB_H - 1 - 4 * 17 + tier[i] * 17;
     if (width == FB_W) {
       if (i == 2 || i == 3) continue; // A and B are in the native bar
@@ -567,7 +568,7 @@ static void draw_six_hud(const GBSample *s, const WideOptions *o, const SlotIcon
       const uint8_t *pal = s->drawn_bg_pal[s->line_drawn[y] & 1];
       int paper = pal[4] | (pal[5] << 8);
       for (int x = 0; x < SLOT_BOX; x++) put555(box + x*3, paper, false);
-      draw_slot(s, o, icons, i, y, box);
+      draw_slot(s, o, icons, slot, y, box);
       uint8_t *dst = rgb + 3 * ((top + y) * width + left);
       memcpy(dst, box, 8*3);
       memcpy(dst + 8*3, box + SLOT_ICON*3, SLOT_BOX_W*3);

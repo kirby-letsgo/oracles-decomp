@@ -18,6 +18,7 @@ void settings_default(Settings *s) {
   s->fast_menus = false;
   s->ff_speed = 3;
   s->holdable_items = 2;
+  s->extra_item_hud = true;
   s->dual_screen = false;
   s->haptics = true;
   s->essence_tracker = false;
@@ -49,6 +50,7 @@ void settings_parse(Settings *s, const char *text) {
       else if (!strcmp(key, "fast_forward")) { int v = atoi(value); if (v >= FF_SPEED_MIN && v <= FF_SPEED_MAX) s->ff_speed = v; }
       else if (!strcmp(key, "four_slots")) s->holdable_items = !strcmp(value, "on") ? 4 : 2;
       else if (!strcmp(key, "holdable_items") && (!strcmp(value, "2") || !strcmp(value, "4") || !strcmp(value, "6"))) s->holdable_items = atoi(value);
+      else if (!strcmp(key, "extra_item_hud") && (!strcmp(value, "on") || !strcmp(value, "off"))) s->extra_item_hud = !strcmp(value, "on");
       else if (!strcmp(key, "d1_randomizer")) s->d1_randomizer = !strcmp(value, "on");
       else if (!strcmp(key, "essence_tracker")) s->essence_tracker = !strcmp(value, "on");
       else if (!strcmp(key, "dual_screen")) s->dual_screen = !strcmp(value, "on");
@@ -66,9 +68,9 @@ void settings_parse(Settings *s, const char *text) {
 }
 
 int settings_format(const Settings *s, char *out, size_t size) {
-  int n = snprintf(out, size, "volume=%d\nfullscreen=%s\nfilter=%s\nscale=%s\nwidescreen=%s\ndim_sides=%s\ngbc_colours=%s\nfast_text=%s\nfast_menus=%s\nfast_forward=%d\nquick_swap=%s\nholdable_items=%d\nhaptics=%s\ncontroller_style=%s\n",
+  int n = snprintf(out, size, "volume=%d\nfullscreen=%s\nfilter=%s\nscale=%s\nwidescreen=%s\ndim_sides=%s\ngbc_colours=%s\nfast_text=%s\nfast_menus=%s\nfast_forward=%d\nquick_swap=%s\nholdable_items=%d\nextra_item_hud=%s\nhaptics=%s\ncontroller_style=%s\n",
                    s->volume, s->fullscreen ? "on" : "off", filter_keys[s->filter], s->fill ? "fill" : "pixel", s->widescreen == WIDE_16_10 ? "16:10" : s->widescreen == WIDE_16_9 ? "on" : "off", s->dim_sides ? "on" : "off", s->gbc_colours ? "on" : "off",
-                   s->fast_text ? "on" : "off", s->fast_menus ? "on" : "off", s->ff_speed, s->quick_swap ? "on" : "off", s->holdable_items,
+                   s->fast_text ? "on" : "off", s->fast_menus ? "on" : "off", s->ff_speed, s->quick_swap ? "on" : "off", s->holdable_items, s->extra_item_hud ? "on" : "off",
                    s->haptics ? "on" : "off", pad_style_keys[s->pad_style < STYLES ? s->pad_style : STYLE_AUTO]);
   if (n < (int)size) n += snprintf(out + n, size - n, "dual_screen=%s\n", s->dual_screen ? "on" : "off");
   if (n < (int)size) n += snprintf(out + n, size - n, "d1_randomizer=%s\n", s->d1_randomizer ? "on" : "off");
@@ -82,23 +84,24 @@ void settings_menu_open(SettingsMenu *m, bool phone) {
   m->phone = phone;
 }
 
-bool settings_row_shown(const SettingsMenu *m, SettingsRow r) {
+bool settings_row_shown(const SettingsMenu *m, const Settings *s, SettingsRow r) {
+  if (r == SET_EXTRA_ITEM_HUD) return s->holdable_items == 6;
   if (r == SET_MODS) return false; // Deferred until the mods release.
   if (r == SET_HAPTICS || r == SET_DUAL_SCREEN) return m->phone;
   if (r == SET_FULLSCREEN || r == SET_PORTABLE) return !m->phone;
   return true;
 }
 
-static void step(SettingsMenu *m, int dir) {
+static void step(SettingsMenu *m, const Settings *s, int dir) {
   do m->sel = (SettingsRow)((m->sel + dir + SET_ROWS) % SET_ROWS);
-  while (!settings_row_shown(m, m->sel));
+  while (!settings_row_shown(m, s, m->sel));
 }
 
 MenuAction settings_press(SettingsMenu *m, Settings *s, UiButton b, SettingsRow *picked) {
   int dir = b == UI_LEFT ? -1 : b == UI_RIGHT ? 1 : 0;
   switch (b) {
-  case UI_UP: step(m, -1); return MENU_NONE;
-  case UI_DOWN: step(m, 1); return MENU_NONE;
+  case UI_UP: step(m, s, -1); return MENU_NONE;
+  case UI_DOWN: step(m, s, 1); return MENU_NONE;
   case UI_BACK: return MENU_BACK;
   case UI_ACCEPT:
     if (m->sel == SET_MODS || m->sel == SET_CONTROLS || m->sel == SET_SYNC || (m->sel == SET_VERSION && s->update[0]) || (m->sel == SET_ERROR_LOG && s->error_log)) { *picked = m->sel; return MENU_PICK; }
@@ -120,6 +123,7 @@ MenuAction settings_press(SettingsMenu *m, Settings *s, UiButton b, SettingsRow 
   case SET_FF_SPEED: s->ff_speed = FF_SPEED_MIN + (s->ff_speed - FF_SPEED_MIN + dir + FF_SPEEDS) % FF_SPEEDS; break;
   case SET_QUICK_SWAP: if (dir) s->quick_swap = !s->quick_swap; break;
   case SET_HOLDABLE_ITEMS: s->holdable_items = 2 + (s->holdable_items - 2 + 2 * dir + 6) % 6; break;
+  case SET_EXTRA_ITEM_HUD: if (dir) s->extra_item_hud = !s->extra_item_hud; break;
   case SET_HAPTICS: if (dir) s->haptics = !s->haptics; break;
   case SET_PAD_STYLE: s->pad_style = (PadStyle)((s->pad_style + dir + STYLES) % STYLES); break;
   case SET_PORTABLE: if (dir) s->portable = !s->portable; break;

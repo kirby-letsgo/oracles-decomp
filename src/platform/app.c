@@ -1064,10 +1064,17 @@ static int rd_room_h(const GBSample *sample) { return sample->wram[0][0xd0b]; }
 // The running game's paused picture: menus drawn over it show it as the game frame it was.
 static struct { const uint8_t *rgb; GB *gb; bool seasons; const uint8_t *rom; size_t rom_size; } paused_game;
 
-static void hud_glyphs(uint8_t g[HUD_SLOTS]) {
+static void hud_glyphs(uint8_t g[HUD_SLOTS], uint8_t *order) {
   InputDevice d = input_device();
   PadStyle style = pad_style();
-  for (int i = 0; i < HUD_SLOTS; i++) g[i] = hud_slot_glyph(d, style, &settings.bindings, (HudSlot)i);
+  if (settings.holdable_items == 6 && d == DEVICE_PAD) {
+    hud_six_pad_layout(style, &settings.bindings, g, order);
+    return;
+  }
+  for (int i = 0; i < HUD_SLOTS; i++) {
+    g[i] = hud_slot_glyph(d, style, &settings.bindings, (HudSlot)i);
+    if (order) order[i] = i;
+  }
 }
 
 // The game's picture as shown: in widescreen the room around the camera fills the sides (the
@@ -1078,8 +1085,10 @@ static void show_game(SDL_Renderer *ren, const GBSample *sample, const uint8_t *
   int w = picture_width();
   SDL_Rect safe = update_frame_layout(ren, w);
   ItemPanels panels = {0};
+  uint8_t diamond_order[HUD_SLOTS];
   WideOptions o = {seasons, settings.dim_sides, {overlay_theme.bg.r, overlay_theme.bg.g, overlay_theme.bg.b}, rom, rom_size,
-                   settings.holdable_items - 2, {0}, wide_npcs_room, {0}, settings.widescreen == WIDE_16_10};
+                   settings.holdable_items - 2, {0}, wide_npcs_room, {0}, settings.widescreen == WIDE_16_10, diamond_order};
+  if (settings.holdable_items == 6 && !settings.extra_item_hud) o.extra_slots = 0;
   o.slot_item[HUD_X] = features.slot_item[0];
   o.slot_item[HUD_Y] = features.slot_item[1];
   if (o.extra_slots == 4) {
@@ -1088,7 +1097,7 @@ static void show_game(SDL_Renderer *ren, const GBSample *sample, const uint8_t *
     o.slot_item[HUD_B] = features_hud_item(paused_game.gb, wInventoryB);
     o.slot_item[HUD_A] = features_hud_item(paused_game.gb, wInventoryA);
   }
-  hud_glyphs(o.glyph);
+  hud_glyphs(o.glyph, diamond_order);
   if (!settings.widescreen) {
     memcpy(pic, rgb, FB_W * FB_H * 3);
     hud_relabel(sample, o.glyph[HUD_B], o.glyph[HUD_A], pic);
@@ -1108,9 +1117,8 @@ static void show_game(SDL_Renderer *ren, const GBSample *sample, const uint8_t *
       for (int x = 0; x < w; x++)
         if (overlay_cover_at(ov, x, y)) memcpy(pic + ((size_t)y * w + x) * 3, overlay_rgb_at(ov, x, y), 3);
   present_frame(ren, pic, w, safe, &panels);
-  // With the boxes on screen the B box must keep showing the B item, so holding X or Y should not
-  // repaint it with the item it lends to the B slot.
-  features.slot_boxes = o.extra_slots == 4 || (o.extra_slots && (settings.widescreen || panels.width));
+  // Keep the native A/B boxes on their equipped items in six-slot mode, even with the panel hidden.
+  features.slot_boxes = settings.holdable_items == 6 || (o.extra_slots && (settings.widescreen || panels.width));
 }
 
 static GBSample display_frame;
@@ -2339,7 +2347,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
   for (bool running = end != GAME_FAILED; running && !gb->hung;) {
 #ifdef __ANDROID__
     uint8_t companion_glyphs[HUD_SLOTS];
-    hud_glyphs(companion_glyphs);
+    hud_glyphs(companion_glyphs, NULL);
     if (companion_update(gb, !ages, mode == MODE_PLAY && boot.phase == BOOT_OFF, companion_glyphs))
       item_buttons_store(dir);
 #endif

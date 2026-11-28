@@ -31,6 +31,7 @@ typedef struct {
   const WideRoomSprites *(*room_sprites)(int group, int room);
   uint8_t glyph[6];             // the six slots' letters, X Y B A L R (ui/labels.h codes; 0: the game's own)
   bool compact;                 // 16:10 viewport
+  const uint8_t *diamond_order; // slots at top, left, bottom, right, L, R (NULL: Nintendo order)
 } WideOptions;
 
 void wide_narrow_six_hud(const GBSample *s, const WideOptions *o, uint8_t *rgb);
