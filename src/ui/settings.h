@@ -27,6 +27,7 @@ typedef struct {
   int ff_speed;                 // fast-forward runs the game this many times as fast (FF_SPEED_MIN..FF_SPEED_MAX)
   int holdable_items;           // 2, 4 or 6 equipped item buttons
   bool extra_item_hud;          // show the extra item panel in six-item mode
+  bool split_item_hud;          // four items on the wide status bar, two in the lower left
   bool d1_randomizer;           // bundled fixed-seed Seasons preview; off by default
   bool essence_tracker;         // bundled official mod; applied when a game starts
   bool dual_screen;             // Android companion display
@@ -42,7 +43,7 @@ typedef struct {
 
 enum { FF_SPEED_MIN = 2, FF_SPEED_MAX = 8, FF_SPEEDS = FF_SPEED_MAX - FF_SPEED_MIN + 1 };
 
-typedef enum { SET_VOLUME, SET_SCREEN, SET_DUAL_SCREEN, SET_SCALE, SET_WIDESCREEN, SET_DIM_SIDES, SET_COLOURS, SET_FULLSCREEN, SET_FAST_TEXT, SET_FAST_MENUS, SET_FF_SPEED, SET_QUICK_SWAP, SET_HOLDABLE_ITEMS, SET_EXTRA_ITEM_HUD, SET_HAPTICS, SET_CONTROLS, SET_PAD_STYLE, SET_SYNC, SET_PORTABLE, SET_VERSION, SET_ERROR_LOG, SET_MODS, SET_ROWS } SettingsRow;
+typedef enum { SET_VOLUME, SET_SCREEN, SET_DUAL_SCREEN, SET_SCALE, SET_WIDESCREEN, SET_DIM_SIDES, SET_COLOURS, SET_FULLSCREEN, SET_FAST_TEXT, SET_FAST_MENUS, SET_FF_SPEED, SET_QUICK_SWAP, SET_HOLDABLE_ITEMS, SET_EXTRA_ITEM_HUD, SET_ITEM_HUD_LAYOUT, SET_HAPTICS, SET_CONTROLS, SET_PAD_STYLE, SET_SYNC, SET_PORTABLE, SET_VERSION, SET_ERROR_LOG, SET_MODS, SET_ROWS } SettingsRow;
 
 typedef struct {
   SettingsRow sel;

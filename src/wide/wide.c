@@ -543,15 +543,39 @@ static void draw_slot(const GBSample *s, const WideOptions *o, const SlotIcons *
   }
 }
 
-static void draw_slot_icons(const GBSample *s, const WideOptions *o, const SlotIcons *si, int y, uint8_t *row) {
+static void draw_slot_icons(const GBSample *s, const WideOptions *o, const SlotIcons *si, int y, uint8_t *row, bool tight) {
+  int pitch = tight ? SLOT_BOX : o->compact ? COMPACT_PITCH : SLOT_PITCH;
   for (int i = 0; i < 2; i++)
-    draw_slot(s, o, si, i, y, row + 3 * (SLOT_LEFT + i * (o->compact ? COMPACT_PITCH : SLOT_PITCH)));
+    draw_slot(s, o, si, i, y, row + 3 * ((tight ? 0 : SLOT_LEFT) + i * pitch));
+}
+
+static void draw_compact_slot(const GBSample *s, const WideOptions *o, const SlotIcons *icons,
+                              int slot, uint8_t *rgb, int width, int left, int top) {
+  for (int y = 0; y < STATUS_BAR_LINES; y++) {
+    // Render the normal box, then retain its label, count and icon on a small tile.
+    uint8_t box[SLOT_BOX * 3];
+    const uint8_t *pal = s->drawn_bg_pal[s->line_drawn[y] & 1];
+    int paper = pal[4] | (pal[5] << 8);
+    for (int x = 0; x < SLOT_BOX; x++) put555(box + x*3, paper, false);
+    draw_slot(s, o, icons, slot, y, box);
+    uint8_t *dst = rgb + 3 * ((top + y) * width + left);
+    memcpy(dst, box, 8*3);
+    memcpy(dst + 8*3, box + SLOT_ICON*3, SLOT_BOX_W*3);
+  }
 }
 
 // The six-button layout mirrors the controller: shoulders above a diamond of
 // face buttons. Keep the original-width room clear with one compact extra row.
 static void draw_six_hud(const GBSample *s, const WideOptions *o, const SlotIcons *icons, uint8_t *rgb, int width) {
   if (!icons->show || rd(s, W_OPENED_MENU)) return;
+  if (width != FB_W && o->split_item_hud) {
+    // The native A/B boxes and the two extra face slots are already in the top bar.
+    int left_slot = o->diamond_order && o->diamond_order[HUD_L] == HUD_R ? HUD_R : HUD_L;
+    int right_slot = left_slot == HUD_L ? HUD_R : HUD_L;
+    draw_compact_slot(s, o, icons, left_slot, rgb, width, 0, FB_H - STATUS_BAR_LINES);
+    draw_compact_slot(s, o, icons, right_slot, rgb, width, 8 + SLOT_BOX_W, FB_H - STATUS_BAR_LINES);
+    return;
+  }
   static const int column[] = {1, 0, 1, 2, 0, 2}; // top, left, bottom, right, L, R
   static const int tier[] = {1, 2, 3, 2, 0, 0};
   for (int i = 0; i < 6; i++) {
@@ -562,16 +586,66 @@ static void draw_six_hud(const GBSample *s, const WideOptions *o, const SlotIcon
       left = 2 + (i < 2 ? i : i - 2) * 32;
       top = STATUS_BAR_LINES;
     }
-    for (int y = 0; y < STATUS_BAR_LINES; y++) {
-      // Render the normal box, then retain its label, count and icon on a small tile.
-      uint8_t box[SLOT_BOX * 3];
-      const uint8_t *pal = s->drawn_bg_pal[s->line_drawn[y] & 1];
-      int paper = pal[4] | (pal[5] << 8);
-      for (int x = 0; x < SLOT_BOX; x++) put555(box + x*3, paper, false);
-      draw_slot(s, o, icons, slot, y, box);
-      uint8_t *dst = rgb + 3 * ((top + y) * width + left);
-      memcpy(dst, box, 8*3);
-      memcpy(dst + 8*3, box + SLOT_ICON*3, SLOT_BOX_W*3);
+    draw_compact_slot(s, o, icons, slot, rgb, width, left, top);
+  }
+}
+
+// The normal and extra-heart dungeon bars both put key × count directly above three money digits.
+static int dungeon_money_column(const GBSample *s) {
+  const uint8_t *map = s->drawn_vram[s->line_drawn[0] & 1][0] + 0x1fc0;
+  for (int col = 9; col <= 10; col++) {
+    if (map[col + 1] != 0x1b) continue;
+    const uint8_t *digits = map + 32 + col;
+    if (digits[0] >= 0x10 && digits[0] <= 0x19 && digits[1] >= 0x10 && digits[1] <= 0x19 &&
+        digits[2] >= 0x10 && digits[2] <= 0x19) return col;
+  }
+  return 0;
+}
+
+static void draw_rupee_row(const uint8_t *tile, int y, const uint8_t *pal, uint8_t *out) {
+  const uint8_t *bits = tile + y * 2;
+  for (int x = 0; x < 8; x++) {
+    int color = ((bits[0] >> (7 - x)) & 1) | (((bits[1] >> (7 - x)) & 1) << 1);
+    put555(out + x * 3, pal[color * 2] | pal[color * 2 + 1] << 8, false);
+  }
+}
+
+// Each native heart tile has seven rows of artwork and one row of HUD paper below it.
+static void lower_hud_hearts(const GBSample *s, uint8_t *rgb) {
+  for (int top = 0; top < STATUS_BAR_LINES; top += 8) {
+    const uint8_t *map = s->drawn_vram[s->line_drawn[top] & 1][0] + 0x1fc0 + (top / 8) * 32;
+    for (int col = 12; col < FB_W / 8; col++) {
+      if (map[col] < 0x0b || map[col] > 0x0f) continue; // empty through full heart
+      uint8_t *tile = rgb + (top * FB_W + col * 8) * 3;
+      uint8_t paper[8 * 3];
+      memcpy(paper, tile + 7 * FB_W * 3, sizeof paper);
+      for (int y = 7; y > 0; y--)
+        memcpy(tile + y * FB_W * 3, tile + (y - 1) * FB_W * 3, sizeof paper);
+      memcpy(tile, paper, sizeof paper);
+    }
+  }
+}
+
+void wide_narrow_status_bar(const GBSample *s, const WideOptions *o, uint8_t *rgb) {
+  hud_relabel(s, o->glyph[HUD_B], o->glyph[HUD_A], rgb);
+  if (rd(s, W_OPENED_MENU) || !bar_up(s, o->seasons ? &seasons_ram : &ages_ram)) return;
+  lower_hud_hearts(s, rgb);
+  if (!o->rupee_tile) return;
+  int col = dungeon_money_column(s);
+  if (!col || bar_blank(s)) return;
+  const uint8_t *digits = s->drawn_vram[s->line_drawn[0] & 1][0] + 0x1fe0 + col;
+  // The 24-pixel money field fits the native icon and three 4x7 digits with a pixel between them.
+  for (int y = 0; y < 8; y++) {
+    const uint8_t *pal = s->drawn_bg_pal[s->line_drawn[8 + y] & 1];
+    uint8_t *row = rgb + ((8 + y) * FB_W + col * 8) * 3;
+    draw_rupee_row(o->rupee_tile, y, pal, row);
+    int paper = pal[4] | pal[5] << 8, ink = pal[6] | pal[7] << 8;
+    for (int x = 8; x < 24; x++) put555(row + x * 3, paper, false);
+    if (!y) continue;
+    for (int i = 0; i < 3; i++) {
+      uint8_t bits = hud_glyph('0' + digits[i] - 0x10)[y - 1];
+      for (int x = 0; x < 4; x++)
+        if (bits & (0x40 >> x)) put555(row + (9 + 5 * i + x) * 3, ink, false);
     }
   }
 }
@@ -709,6 +783,37 @@ static bool menu_colour(const uint8_t *middle, uint8_t out[3]) {
   return true;
 }
 
+// The native bar reserves space for every heart container. Share the unused paper between
+// both ends of the 16:10 bar, keeping the key, rupees and both heart rows together.
+static void center_compact_item_bar(const GBSample *s, uint8_t *rgb) {
+  const int width = UI_W_16_10;
+  int left = width, right = width;
+  for (int y = 0; y < STATUS_BAR_LINES; y++) {
+    const uint8_t *row = rgb + y * width * 3;
+    const uint8_t *pal = s->drawn_bg_pal[s->line_drawn[y] & 1];
+    uint8_t paper[3];
+    put555(paper, pal[4] | pal[5] << 8, false);
+    int x = 0;
+    while (x < left && !memcmp(row + x * 3, paper, 3)) x++;
+    left = x;
+    x = 0;
+    while (x < right && !memcmp(row + (width - 1 - x) * 3, paper, 3)) x++;
+    right = x;
+  }
+  int shift = (right - left) / 2;
+  if (!shift) return;
+  int from = shift < 0 ? -shift : 0, to = shift > 0 ? shift : 0;
+  for (int y = 0; y < STATUS_BAR_LINES; y++) {
+    uint8_t *row = rgb + y * width * 3;
+    uint8_t paper[3];
+    memcpy(paper, row + (shift > 0 ? width - 1 : 0) * 3, 3);
+    int moved = width - from - to;
+    memmove(row + to * 3, row + from * 3, moved * 3);
+    int gap = shift > 0 ? 0 : moved;
+    for (int x = 0; x < from + to; x++) memcpy(row + (gap + x) * 3, paper, 3);
+  }
+}
+
 void wide_render(const GBSample *s, const WideOptions *o, uint8_t *out) {
   static uint8_t middle[FB_W * FB_H * 3];
   static Around a;
@@ -731,6 +836,7 @@ void wide_render(const GBSample *s, const WideOptions *o, uint8_t *out) {
   // width in both. The strips below it follow the menu when there is one.
   bool menu = rd(s, W_OPENED_MENU) != 0;
   bool bar_shown = bar_up(s, r);
+  if (bar_shown && !menu) lower_hud_hearts(s, middle);
   // A menu's strips hold one steady colour. Between pages the game fades the screen to white and
   // then blanks it, and the frame the fade ends on is still white, so the colour is taken only from
   // a picture that has been settled for a couple of frames and kept the rest of the time -- strips
@@ -748,6 +854,12 @@ void wide_render(const GBSample *s, const WideOptions *o, uint8_t *out) {
   const uint8_t *fill = menu && menu_rgb_set ? menu_rgb : o->border;
   int viewport = o->compact ? UI_W_16_10 : WIDE_W;
   int side = (viewport - FB_W) / 2;
+  bool four_on_top = o->extra_slots == 2 || (o->extra_slots == 4 && o->split_item_hud && icons.show && !menu);
+  // The dungeon HUD puts key × count above three money digits. Identify the actual
+  // drawn tiles so transitions and Subrosia's ore-chunk display keep their native artwork.
+  int money_x = 0;
+  if (bar_shown && four_on_top && o->extra_slots == 4 && o->rupee_tile)
+    money_x = dungeon_money_column(s) * 8;
   int width = rd(s, W_ROOM_WIDTH) * 8, height = rd(s, W_ROOM_HEIGHT) * 8;
   bool rooms = a.v.shown && o->rom && width > 0 && height > 0 && width <= 256 && height <= 256;
   for (int y = 0; y < FB_H; y++) {
@@ -758,11 +870,23 @@ void wide_render(const GBSample *s, const WideOptions *o, uint8_t *out) {
     // dimmed, unlike the room strips: half a dimmed bar would only put a seam down it.
     if (bar_shown && y < STATUS_BAR_LINES) {
       const uint8_t *mid = middle + (size_t)y * FB_W * 3;
-      int bar = o->extra_slots == 2 ? (o->compact ? 2 * COMPACT_PITCH : WIDE_SIDE + HUD_SHIFT) : side;
+      int bar = four_on_top ? (o->compact ? 2 * COMPACT_PITCH : WIDE_SIDE + HUD_SHIFT) : side;
+      bool tight = money_x && o->compact;
+      if (tight) bar = viewport - FB_W - 8;
       for (int x = 0; x < bar; x++) memcpy(row + x * 3, mid, 3);
       for (int x = bar + FB_W; x < viewport; x++) memcpy(row + x * 3, mid + (FB_W - 1) * 3, 3);
       memcpy(row + (size_t)bar * 3, mid, FB_W * 3);
-      if (o->extra_slots == 2) draw_slot_icons(s, o, &icons, y, row);
+      if (money_x) {
+        // Keep both rows of hearts aligned. Above the number, the extra cell follows the keys.
+        int gap = y < 8 ? money_x + 24 : money_x;
+        uint8_t *cell = row + (bar + gap) * 3;
+        memcpy(cell + 8 * 3, mid + gap * 3, (FB_W - gap) * 3);
+        const uint8_t *pal = s->drawn_bg_pal[s->line_drawn[y] & 1];
+        if (y < 8) {
+          for (int x = 0; x < 8; x++) put555(cell + x * 3, pal[4] | pal[5] << 8, false);
+        } else draw_rupee_row(o->rupee_tile, y - 8, pal, cell);
+      }
+      if (four_on_top) draw_slot_icons(s, o, &icons, y, row, tight);
       continue;
     }
     bool line = rooms && y >= STATUS_BAR_LINES && (s->line_lcdc[y] & 0x81) == 0x81 && !wide_window_at(s, 0, y);
@@ -801,5 +925,6 @@ void wide_render(const GBSample *s, const WideOptions *o, uint8_t *out) {
     }
     memcpy(row + side * 3, middle + (size_t)y * FB_W * 3, FB_W * 3);
   }
+  if (o->compact && o->extra_slots == 4 && four_on_top && bar_shown) center_compact_item_bar(s, out);
   if (o->extra_slots == 4 && bar_shown) draw_six_hud(s, o, &icons, out, viewport);
 }

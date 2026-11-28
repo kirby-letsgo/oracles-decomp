@@ -63,4 +63,5 @@ void dungeon_map_pixels(bool seasons, const uint8_t *rom, size_t size,
 typedef struct {
   uint8_t tiles[0x800], palettes[64];
 } InventoryArt;
+void hud_load_rupee_tile(const uint8_t *rom, size_t size, bool seasons, uint8_t tile[16]);
 void inventory_load_art(const uint8_t *rom, size_t size, bool seasons, InventoryArt *art);

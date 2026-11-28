@@ -26,8 +26,8 @@ oracles.on_frame(function()
   local width = oracles.screen()
   local side = (width - 160) // 2
   -- 33x5 pixels: one row, no count or large backing panel. In widescreen
-  -- it fits entirely inside the side strip; otherwise centre it at the bottom.
-  local x = side >= 33 and (side - 33) // 2 or (width - 33) // 2
+  -- use the right strip, clear of the item HUD; otherwise centre it at the bottom.
+  local x = side >= 33 and width - side + (side - 33) // 2 or (width - 33) // 2
   local y = 137
   oracles.draw_rect(x, y, 33, 5, BACK)
   for i = 0, 7 do pip(x + 1 + i * 4, y + 1, ((bits >> i) & 1) == 1) end

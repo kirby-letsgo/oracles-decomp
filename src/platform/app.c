@@ -67,6 +67,7 @@ JNIEXPORT void JNICALL Java_org_oracles_OraclesActivity_controllerBack(JNIEnv *e
 #endif
 #include "wide/wide.h"
 #include "wide/hud.h"
+#include "wide/room.h"
 #include "ui/labels.h"
 #include "wide/npcs.h"
 #include "mods/mods.h"
@@ -1062,7 +1063,7 @@ static int rd_room_w(const GBSample *sample) { return sample->wram[0][0xd0a]; }
 static int rd_room_h(const GBSample *sample) { return sample->wram[0][0xd0b]; }
 
 // The running game's paused picture: menus drawn over it show it as the game frame it was.
-static struct { const uint8_t *rgb; GB *gb; bool seasons; const uint8_t *rom; size_t rom_size; } paused_game;
+static struct { const uint8_t *rgb; GB *gb; bool seasons; const uint8_t *rom; size_t rom_size; uint8_t rupee_tile[16]; } paused_game;
 
 static void hud_glyphs(uint8_t g[HUD_SLOTS], uint8_t *order) {
   InputDevice d = input_device();
@@ -1087,7 +1088,7 @@ static void show_game(SDL_Renderer *ren, const GBSample *sample, const uint8_t *
   ItemPanels panels = {0};
   uint8_t diamond_order[HUD_SLOTS];
   WideOptions o = {seasons, settings.dim_sides, {overlay_theme.bg.r, overlay_theme.bg.g, overlay_theme.bg.b}, rom, rom_size,
-                   settings.holdable_items - 2, {0}, wide_npcs_room, {0}, settings.widescreen == WIDE_16_10, diamond_order};
+                   settings.holdable_items - 2, {0}, wide_npcs_room, {0}, settings.widescreen == WIDE_16_10, diamond_order, settings.split_item_hud, paused_game.rupee_tile};
   if (settings.holdable_items == 6 && !settings.extra_item_hud) o.extra_slots = 0;
   o.slot_item[HUD_X] = features.slot_item[0];
   o.slot_item[HUD_Y] = features.slot_item[1];
@@ -1100,7 +1101,7 @@ static void show_game(SDL_Renderer *ren, const GBSample *sample, const uint8_t *
   hud_glyphs(o.glyph, diamond_order);
   if (!settings.widescreen) {
     memcpy(pic, rgb, FB_W * FB_H * 3);
-    hud_relabel(sample, o.glyph[HUD_B], o.glyph[HUD_A], pic);
+    wide_narrow_status_bar(sample, &o, pic);
     if (o.extra_slots) panels = fit_item_panels(safe, o.extra_slots);
     if (panels.width == FB_W) {
       if (!wide_top_item_bar(sample, &o, top_items)) panels.width = 0;
@@ -2342,6 +2343,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
   paused_game.seasons = !ages;
   paused_game.rom = rom;
   paused_game.rom_size = rom_size;
+  hud_load_rupee_tile(rom, rom_size, !ages, paused_game.rupee_tile);
   playing = gs->game;
 
   for (bool running = end != GAME_FAILED; running && !gb->hung;) {

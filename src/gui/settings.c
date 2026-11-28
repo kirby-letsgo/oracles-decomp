@@ -4,7 +4,7 @@
 static const char *const filter_labels[FILTERS] = {"Sharp", "Lines", "LCD", "CRT", "xBRZ", "HQX"};
 static const char *const pad_style_labels[STYLES] = {"Auto", "Nintendo", "Xbox", "PlayStation"};
 static const char *const setting_labels[SET_ROWS] = {"Volume", "Screen", "Dual screen", "Scale", "Widescreen", "Dim sides", "Colours", "Fullscreen",
-                                                     "Fast text", "Fast menus", "Fast-forward", "Quick swap", "Holdable items", "Extra item HUD", "Vibration", "Controls", "Pad button names", "Save sync", "Portable", "Version", "Copy error log", "Mods"};
+                                                     "Fast text", "Fast menus", "Fast-forward", "Quick swap", "Holdable items", "Extra item HUD", "Item HUD layout", "Vibration", "Controls", "Pad button names", "Save sync", "Portable", "Version", "Copy error log", "Mods"};
 
 static const char *section_before(int r) {
   switch (r) {
@@ -38,6 +38,7 @@ static int toggle_of(const Settings *s, int r) {
 
 static Clay_String value_of(const Settings *s, const char *sync_label, int r, int toggle) {
   switch (r) {
+  case SET_ITEM_HUD_LAYOUT: return gui_str("< %s >", s->split_item_hud ? "Status bar" : "Controller");
   case SET_HOLDABLE_ITEMS: return gui_str("< %d >", s->holdable_items);
   case SET_SCREEN: return gui_str("< %s >", filter_labels[s->filter]);
   case SET_WIDESCREEN: return gui_str("< %s >", s->widescreen == WIDE_16_10 ? "16:10" : s->widescreen == WIDE_16_9 ? "16:9" : "Off");

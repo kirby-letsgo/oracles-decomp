@@ -538,6 +538,17 @@ void dungeon_map_pixels(bool seasons, const uint8_t *rom, size_t size,
   }
 }
 
+// Tile $09 from the original HUD. Seasons replaces it in VRAM with a small key in dungeons.
+void hud_load_rupee_tile(const uint8_t *rom, size_t size, bool seasons, uint8_t tile[16]) {
+  bool eu = size > 0x142 && rom[0x142] == 'P';
+  const Tables *tables = seasons ? (eu ? &seasons_eu_tables : &seasons_tables)
+                                 : (eu ? &ages_eu_tables : &ages_tables);
+  Rom r = {rom, size, tables, 0};
+  WideRoom art = {0};
+  load_gfx(&r, tables->gfx_bank, tables->gfx_headers, 0x20, GFX_COMPRESSED, &art);
+  memcpy(tile, art.vram[0] + 0x1090, 16);
+}
+
 void inventory_load_art(const uint8_t *rom, size_t size, bool seasons, InventoryArt *art) {
   bool eu = size > 0x142 && rom[0x142] == 'P';
   const Tables *tables = seasons ? (eu ? &seasons_eu_tables : &seasons_tables)

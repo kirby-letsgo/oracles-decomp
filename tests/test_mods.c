@@ -5015,11 +5015,11 @@ static void official_tracker_loads_without_files_and_tracks_both_games(void) {
     ASSERT(overlay_rgb_at(o, 65, 139)[0] < 100); // rewind clears it
     f.width = 256;
     mods_frame(&f);
-    ASSERT(overlay_cover_at(o, 7, 137));
-    ASSERT_EQ(overlay_cover_at(o, 48, 137), 0); // never covers the active room
+    ASSERT(overlay_cover_at(o, 215, 137));
+    ASSERT_EQ(overlay_cover_at(o, 207, 137), 0); // never covers the active room
     f.origin = false;
     mods_frame(&f);
-    ASSERT_EQ(overlay_cover_at(o, 7, 137), 0);
+    ASSERT_EQ(overlay_cover_at(o, 215, 137), 0);
     ASSERT(mods_enabled(0));
     ASSERT(mods_init(missing, seasons)); // off on next game: no official load
     ASSERT_EQ(mods_count(), 0);

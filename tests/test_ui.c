@@ -171,6 +171,7 @@ static void settings_round_trip(void) {
   ASSERT_EQ(s.holdable_items, 6);
   ASSERT(s.extra_item_hud); // Older six-slot settings keep showing the panel.
   s.extra_item_hud = false;
+  s.split_item_hud = true;
   ASSERT(!s.essence_tracker);
   s.essence_tracker = true;
   s.volume = 3; s.filter = FILTER_CRT; s.gbc_colours = true; s.fullscreen = true; s.fill = true;
@@ -185,6 +186,7 @@ static void settings_round_trip(void) {
   settings_parse(&back, buf);
   ASSERT_EQ(back.holdable_items, 6);
   ASSERT(!back.extra_item_hud);
+  ASSERT(back.split_item_hud);
   ASSERT_EQ(back.widescreen, WIDE_16_10);
   settings_parse(&back, "widescreen=on\n");
   ASSERT_EQ(back.widescreen, WIDE_16_9);

@@ -32,8 +32,11 @@ typedef struct {
   uint8_t glyph[6];             // the six slots' letters, X Y B A L R (ui/labels.h codes; 0: the game's own)
   bool compact;                 // 16:10 viewport
   const uint8_t *diamond_order; // slots at top, left, bottom, right, L, R (NULL: Nintendo order)
+  bool split_item_hud;          // widescreen six-slot layout using the four-item status bar
+  const uint8_t *rupee_tile;    // native HUD tile, 8x8 in Game Boy 2bpp format
 } WideOptions;
 
+void wide_narrow_status_bar(const GBSample *s, const WideOptions *o, uint8_t *rgb);
 void wide_narrow_six_hud(const GBSample *s, const WideOptions *o, uint8_t *rgb);
 
 // out: (compact ? UI_W_16_10 : WIDE_W) x FB_H RGB24.
