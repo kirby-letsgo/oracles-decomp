@@ -1260,6 +1260,9 @@ static void test_tap(const char *name, bool down) {
   char id[32];
   int index = 0;
   if (sscanf(name, "%31[^.].%d", id, &index) < 1) return;
+  // Settings rows can move when an option is added, even if it is hidden on this platform.
+  if (!strcmp(name, "Setting.CopyErrorLog")) index = SET_ERROR_LOG;
+  else if (!strcmp(name, "Setting.Mods")) index = SET_MODS;
   Clay_ElementId eid = Clay_GetElementIdWithIndex((Clay_String){.length = (int32_t)strlen(id), .chars = id}, (uint32_t)index);
   Clay_ElementData e = Clay_GetElementData(eid);
   if (!e.found || !gui_tappable(eid) || layout.screen_w <= 0 || layout.screen_h <= 0) { if (down) fprintf(stderr, "test tap: no %s\n", name); return; }
