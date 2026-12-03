@@ -56,12 +56,15 @@ static bool string_of(const char *p, const char *end, const char *key, const cha
 bool update_parse_latest(const char *json, const char *asset, UpdateRelease *r) {
   memset(r, 0, sizeof *r);
   if (!string_of(json, NULL, "tag_name", "._-", r->tag, sizeof r->tag, NULL)) return false;
+  char versioned[128] = "";
+  if (!strncmp(asset, "Oracles-", 8))
+    snprintf(versioned, sizeof versioned, "Oracles-%s-%s", r->tag, asset + 8);
   // an asset's object: its name, then (no other "name" in between) its digest and its download URL
   const char *p = json, *at = NULL;
   char name[128];
   while (!at && (p = strstr(p, "\"name\"")))
     if (!string_of(p, NULL, "name", NULL, name, sizeof name, &p)) p += 6;
-    else if (!strcmp(name, asset)) at = p;
+    else if (!strcmp(name, asset) || !strcmp(name, versioned)) at = p;
   if (!at) return true;
   const char *next = strstr(at, "\"name\"");
   char digest[80];

@@ -117,9 +117,9 @@ static void versions_compare_and_tags_parse(void) {
   // shaped like GitHub's answer: the release's own name, an uploader, two assets, a body with quotes
   const char *json =
       "{\n  \"tag_name\": \"v1.2.0\",\n  \"name\": \"Oracles 1.2.0\",\n  \"assets\": [\n"
-      "    {\"name\": \"Oracles-macOS.dmg\", \"uploader\": {\"login\": \"x\"}, \"size\": 20,\n"
+      "    {\"name\": \"Oracles-v1.2.0-macOS.dmg\", \"uploader\": {\"login\": \"x\"}, \"size\": 20,\n"
       "     \"digest\": \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\n"
-      "     \"browser_download_url\": \"https://github.com/o/r/releases/download/v1.2.0/Oracles-macOS.dmg\"},\n"
+      "     \"browser_download_url\": \"https://github.com/o/r/releases/download/v1.2.0/Oracles-v1.2.0-macOS.dmg\"},\n"
       "    {\"name\": \"Oracles-linux-x86_64.AppImage\", \"uploader\": {\"login\": \"x\"}, \"size\": 10,\n"
       "     \"digest\": \"sha256:fb7360e01cebca9109e6a9045a326027b66492ad6a90d0a52d35b922896ac860\",\n"
       "     \"browser_download_url\": \"https://github.com/o/r/releases/download/v1.2.0/Oracles-linux-x86_64.AppImage\"}\n"
@@ -130,6 +130,7 @@ static void versions_compare_and_tags_parse(void) {
   ASSERT(!strcmp(r.url, "https://github.com/o/r/releases/download/v1.2.0/Oracles-linux-x86_64.AppImage"));
   ASSERT(!strcmp(r.sha256, "fb7360e01cebca9109e6a9045a326027b66492ad6a90d0a52d35b922896ac860"));
   ASSERT(update_parse_latest(json, "Oracles-macOS.dmg", &r));
+  ASSERT(!strcmp(r.url, "https://github.com/o/r/releases/download/v1.2.0/Oracles-v1.2.0-macOS.dmg"));
   ASSERT(!strcmp(r.sha256, "1111111111111111111111111111111111111111111111111111111111111111"));
   ASSERT(update_parse_latest(json, "Oracles-x.apk", &r));       // only in the body: no file to fetch
   ASSERT(!strcmp(r.tag, "v1.2.0") && !r.url[0] && !r.sha256[0]);
@@ -137,6 +138,9 @@ static void versions_compare_and_tags_parse(void) {
   ASSERT(update_parse_latest("{\"tag_name\": \"v1.3.0\", \"assets\": [{\"name\": \"a\"}, {\"name\": \"b\", \"digest\": \"sha256:"
                              "2222222222222222222222222222222222222222222222222222222222222222\"}]}", "a", &r));
   ASSERT(!strcmp(r.tag, "v1.3.0") && !r.sha256[0]);
+  ASSERT(update_parse_latest("{\"tag_name\":\"v1.2.0\",\"assets\":[{\"name\":\"Oracles-v1.1.0-android.apk\","
+                             "\"browser_download_url\":\"https://example.com/older.apk\"}]}", "Oracles-android.apk", &r));
+  ASSERT(!r.url[0] && !r.sha256[0]);
   ASSERT(!update_parse_latest("{\"message\": \"Not Found\"}", "a", &r));
   ASSERT(!update_parse_latest("{\"tag_name\": \"v1/../x\"}", "a", &r));   // it goes into a URL
   ASSERT(!update_parse_latest("{\"tag_name\": \"v1.0.0", "a", &r));

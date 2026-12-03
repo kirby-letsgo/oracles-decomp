@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as cache:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{server.server_address[1]}/'
     new = b'\x7fELF the next version'
-    files = {'Oracles-macOS.dmg': b'dmg', 'Oracles-windows-x64.zip': b'zip', 'Oracles-linux-x86_64.AppImage': new, 'Oracles-android.apk': b'apk'}
+    files = {'Oracles-v9.0.0-macOS.dmg': b'dmg', 'Oracles-v9.0.0-windows-x64.zip': b'zip', 'Oracles-v9.0.0-linux-x86_64.AppImage': new, 'Oracles-v9.0.0-android.apk': b'apk'}
     def release(name, digest_of):
         assets = [{'name': n, 'digest': 'sha256:' + hashlib.sha256(digest_of(n, b)).hexdigest(), 'browser_download_url': base + n} for n, b in files.items()]
         with open(os.path.join(srv, name), 'w') as f: json.dump({'tag_name': 'v9.0.0', 'name': 'Oracles 9.0.0', 'assets': assets}, f)
@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory() as cache:
         assert r.returncode == 0, r.stderr
         assert 'test tap: no' not in r.stderr, r.stderr
         if latest == bad:
-            assert 'update failed: download damaged' in r.stderr and 'open ' + base + 'Oracles-linux-x86_64.AppImage' in r.stderr, r.stderr
+            assert 'update failed: download damaged' in r.stderr and 'open ' + base + 'Oracles-v9.0.0-linux-x86_64.AppImage' in r.stderr, r.stderr
             assert open(appimage, 'rb').read() == b'old', 'a damaged download replaced the AppImage'
         else:
             assert 'restart ' + appimage in r.stderr, f'no restart on the new AppImage; stderr: {r.stderr}'

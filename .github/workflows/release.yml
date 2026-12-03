@@ -176,7 +176,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          ls -la dist
+          # 1.0.14 bridges installs whose updater still looks up the original filenames.
+          prefix=Oracles-
+          if [[ "$VERSION" != 1.0.14 ]]; then
+            prefix="Oracles-v$VERSION-"
+            for file in dist/Oracles-*; do
+              mv -- "$file" "dist/${prefix}${file#dist/Oracles-}"
+            done
+          fi
           cat > notes.md <<EOF
           You need your own ROMs: The Legend of Zelda: Oracle of Ages and/or Oracle of Seasons (USA).
           The app opens on its launcher; ADD ROM there asks for one (a .zip or .gz is fine). It keeps
@@ -184,7 +191,7 @@ jobs:
 
           - **macOS** (Apple Silicon and Intel, 11+): open the DMG, drag Oracles out, then right-click > Open the first time (the app is not notarized).
           - **Windows** (64-bit): unzip and run Oracles.exe (SmartScreen: More info > Run anyway).
-          - **Linux** (x86_64): \`chmod +x Oracles-linux-x86_64.AppImage\` and run it.
+          - **Linux** (x86_64): \`chmod +x ${prefix}linux-x86_64.AppImage\` and run it.
           - **Android** (8+, arm64): install the APK (allow installs from your browser or file manager).
 
           The app's main menu says when a newer version is out and links its download.

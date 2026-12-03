@@ -14,7 +14,7 @@ typedef struct {
 // <0, 0 or >0 as a is older than, the same as, or newer than b. "v1.2.3", "1.2" and "" (0.0.0) all parse.
 int update_compare(const char *a, const char *b);
 // A releases/latest response: its tag (false without one fit for a URL), and the url and digest of
-// the file named asset.
+// the platform asset (e.g. Oracles-android.apk or Oracles-v1.2.0-android.apk).
 bool update_parse_latest(const char *json, const char *asset, UpdateRelease *r);
 // Blocking (run it off the game's thread): fetches api_url (a releases/latest) and is true when that
 // release is newer than current.
