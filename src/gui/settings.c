@@ -27,7 +27,6 @@ static int toggle_of(const Settings *s, int r) {
   case SET_FAST_TEXT: v = s->fast_text; break;
   case SET_FAST_MENUS: v = s->fast_menus; break;
   case SET_QUICK_SWAP: v = s->quick_swap; break;
-  case SET_EXTRA_ITEM_HUD: v = s->extra_item_hud; break;
   case SET_DUAL_SCREEN: v = s->dual_screen; break;
   case SET_HAPTICS: v = s->haptics; break;
   case SET_PORTABLE: v = s->portable; break;
@@ -38,6 +37,10 @@ static int toggle_of(const Settings *s, int r) {
 
 static Clay_String value_of(const Settings *s, const char *sync_label, int r, int toggle) {
   switch (r) {
+  case SET_EXTRA_ITEM_HUD: {
+    static const char *const labels[ITEM_HUD_MODES] = {"A/B only", "Show all six", "Top four only"};
+    return gui_str("< %s >", labels[settings_item_hud(s)]);
+  }
   case SET_ITEM_HUD_LAYOUT: return gui_str("< %s >", s->split_item_hud ? "Status bar" : "Controller");
   case SET_HOLDABLE_ITEMS: return gui_str("< %d >", s->holdable_items);
   case SET_SCREEN: return gui_str("< %s >", filter_labels[s->filter]);

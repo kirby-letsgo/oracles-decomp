@@ -169,8 +169,12 @@ static void settings_round_trip(void) {
   ASSERT_EQ(s.holdable_items, 4);
   settings_parse(&s, "holdable_items=6\nholdable_items=5\n");
   ASSERT_EQ(s.holdable_items, 6);
-  ASSERT(s.extra_item_hud); // Older six-slot settings keep showing the panel.
-  s.extra_item_hud = false;
+  ASSERT_EQ(s.extra_item_hud, ITEM_HUD_ALL);
+  settings_parse(&s, "extra_item_hud=off\n");
+  ASSERT_EQ(s.extra_item_hud, ITEM_HUD_AB_ONLY);
+  settings_parse(&s, "extra_item_hud=on\n");
+  ASSERT_EQ(s.extra_item_hud, ITEM_HUD_ALL);
+  s.extra_item_hud = ITEM_HUD_TOP_FOUR;
   s.split_item_hud = true;
   ASSERT(!s.essence_tracker);
   s.essence_tracker = true;
@@ -185,7 +189,7 @@ static void settings_round_trip(void) {
   settings_default(&back);
   settings_parse(&back, buf);
   ASSERT_EQ(back.holdable_items, 6);
-  ASSERT(!back.extra_item_hud);
+  ASSERT_EQ(back.extra_item_hud, ITEM_HUD_TOP_FOUR);
   ASSERT(back.split_item_hud);
   ASSERT_EQ(back.widescreen, WIDE_16_10);
   settings_parse(&back, "widescreen=on\n");
@@ -267,7 +271,22 @@ static void settings_menu_changes_values(void) {
   settings_press(&m, &s, UI_DOWN, &row);
   ASSERT_EQ(m.sel, SET_EXTRA_ITEM_HUD);
   settings_press(&m, &s, UI_ACCEPT, &row);
-  ASSERT(!s.extra_item_hud);
+  ASSERT_EQ(s.extra_item_hud, ITEM_HUD_AB_ONLY);
+  for (int wide = WIDE_16_10; wide <= WIDE_16_9; wide++) {
+    s.widescreen = wide;
+    settings_press(&m, &s, UI_RIGHT, &row);
+    ASSERT_EQ(settings_item_hud(&s), ITEM_HUD_ALL);
+    ASSERT(settings_row_shown(&m, &s, SET_ITEM_HUD_LAYOUT));
+    settings_press(&m, &s, UI_ACCEPT, &row);
+    ASSERT_EQ(settings_item_hud(&s), ITEM_HUD_TOP_FOUR);
+    ASSERT(!settings_row_shown(&m, &s, SET_ITEM_HUD_LAYOUT));
+    s.widescreen = WIDE_OFF;
+    ASSERT_EQ(settings_item_hud(&s), ITEM_HUD_ALL);
+    s.widescreen = wide;
+    ASSERT_EQ(settings_item_hud(&s), ITEM_HUD_TOP_FOUR);
+    settings_press(&m, &s, UI_RIGHT, &row);
+    ASSERT_EQ(settings_item_hud(&s), ITEM_HUD_AB_ONLY);
+  }
   ASSERT_EQ(s.holdable_items, 6);
   settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_RIGHT, &row);

@@ -1088,8 +1088,12 @@ static void show_game(SDL_Renderer *ren, const GBSample *sample, const uint8_t *
   ItemPanels panels = {0};
   uint8_t diamond_order[HUD_SLOTS];
   WideOptions o = {seasons, settings.dim_sides, {overlay_theme.bg.r, overlay_theme.bg.g, overlay_theme.bg.b}, rom, rom_size,
-                   settings.holdable_items - 2, {0}, wide_npcs_room, {0}, settings.widescreen == WIDE_16_10, diamond_order, settings.split_item_hud, paused_game.rupee_tile};
-  if (settings.holdable_items == 6 && !settings.extra_item_hud) o.extra_slots = 0;
+                   settings.holdable_items - 2, {0}, wide_npcs_room, {0}, settings.widescreen == WIDE_16_10, diamond_order, settings.split_item_hud ? WIDE_HUD_STATUS_BAR : WIDE_HUD_CONTROLLER, paused_game.rupee_tile};
+  if (settings.holdable_items == 6) {
+    ItemHudMode visibility = settings_item_hud(&settings);
+    if (visibility == ITEM_HUD_AB_ONLY) o.extra_slots = 0;
+    if (visibility == ITEM_HUD_TOP_FOUR) o.item_hud = WIDE_HUD_TOP_FOUR;
+  }
   o.slot_item[HUD_X] = features.slot_item[0];
   o.slot_item[HUD_Y] = features.slot_item[1];
   if (o.extra_slots == 4) {

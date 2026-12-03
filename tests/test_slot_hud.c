@@ -79,6 +79,23 @@ static void check_counts(GB *gb, const uint8_t *rom, size_t size, bool seasons) 
     ASSERT(!memcmp(a + 40*3, b + 36*3, 30*3));
     ASSERT(!memcmp(a + 78*3, b + 68*3, FB_W*3));
   }
+  // Hiding the shoulders preserves the entire four-item bar, including ammo counts.
+  // Below the bar every pixel should match the room with its item overlay switched off.
+  for (int compact = 0; compact <= 1; compact++) {
+    o.compact = compact;
+    size_t row = (compact ? UI_W_16_10 : WIDE_W) * 3;
+    o.extra_slots = 4;
+    o.item_hud = WIDE_HUD_STATUS_BAR;
+    wide_render(&s, &o, full);
+    o.item_hud = WIDE_HUD_TOP_FOUR;
+    wide_render(&s, &o, picture);
+    ASSERT(!memcmp(picture, full, 16 * row));
+    ASSERT(memcmp(picture + (FB_H - 16) * row, full + (FB_H - 16) * row, 16 * row));
+    o.extra_slots = 0;
+    wide_render(&s, &o, full);
+    ASSERT(!memcmp(picture + 16 * row, full + 16 * row, (FB_H - 16) * row));
+  }
+  o.extra_slots = 2;
   o.compact = false;
   o.slot_item[0] = 5;
   ASSERT(wide_slot_strip(&s, &o, 0, false, picture));

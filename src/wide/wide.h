@@ -19,6 +19,8 @@ typedef struct {
   bool behind[176][256];
 } WideRoomSprites;
 
+typedef enum { WIDE_HUD_CONTROLLER, WIDE_HUD_STATUS_BAR, WIDE_HUD_TOP_FOUR } WideItemHud;
+
 typedef struct {
   bool seasons;
   bool dim;                     // the side strips at 75% brightness
@@ -32,7 +34,7 @@ typedef struct {
   uint8_t glyph[6];             // the six slots' letters, X Y B A L R (ui/labels.h codes; 0: the game's own)
   bool compact;                 // 16:10 viewport
   const uint8_t *diamond_order; // slots at top, left, bottom, right, L, R (NULL: Nintendo order)
-  bool split_item_hud;          // widescreen six-slot layout using the four-item status bar
+  WideItemHud item_hud;         // layout in widescreen six-item mode
   const uint8_t *rupee_tile;    // native HUD tile, 8x8 in Game Boy 2bpp format
 } WideOptions;
 

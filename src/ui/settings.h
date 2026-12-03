@@ -12,6 +12,7 @@ typedef enum { FILTER_SHARP, FILTER_SCANLINES, FILTER_LCD, FILTER_CRT,
                FILTER_XBRZ, FILTER_HQX, FILTERS } ScreenFilter;
 
 typedef enum { WIDE_OFF, WIDE_16_10, WIDE_16_9, WIDE_MODES } WidescreenMode;
+typedef enum { ITEM_HUD_AB_ONLY, ITEM_HUD_ALL, ITEM_HUD_TOP_FOUR, ITEM_HUD_MODES } ItemHudMode;
 
 typedef struct {
   int volume;                   // 0..10
@@ -26,7 +27,7 @@ typedef struct {
   bool fast_menus;              // quick fades into and out of the inventory and map
   int ff_speed;                 // fast-forward runs the game this many times as fast (FF_SPEED_MIN..FF_SPEED_MAX)
   int holdable_items;           // 2, 4 or 6 equipped item buttons
-  bool extra_item_hud;          // show the extra item panel in six-item mode
+  ItemHudMode extra_item_hud;   // visible slots in six-item mode
   bool split_item_hud;          // four items on the wide status bar, two in the lower left
   bool d1_randomizer;           // bundled fixed-seed Seasons preview; off by default
   bool essence_tracker;         // bundled official mod; applied when a game starts
@@ -53,6 +54,7 @@ typedef struct {
 } SettingsMenu;
 
 void settings_default(Settings *s);
+ItemHudMode settings_item_hud(const Settings *s);
 // Unknown keys and bad values are ignored, so an old or hand-edited file still loads.
 void settings_parse(Settings *s, const char *text);
 // Writes "key=value" lines; returns the number of bytes (as snprintf).

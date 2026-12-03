@@ -5,6 +5,14 @@
 
 static const char *const filter_keys[FILTERS] = {"sharp", "scanlines", "lcd", "crt", "xbrz", "hqx"};
 
+static const char *const item_hud_keys[ITEM_HUD_MODES] = {"off", "on", "top_four"};
+
+ItemHudMode settings_item_hud(const Settings *s) {
+  // Original width has no four-item status bar. Remember the widescreen preference.
+  if (s->widescreen == WIDE_OFF && s->extra_item_hud == ITEM_HUD_TOP_FOUR) return ITEM_HUD_ALL;
+  return s->extra_item_hud;
+}
+
 void settings_default(Settings *s) {
   s->volume = 10;
   s->fullscreen = false;
@@ -18,7 +26,7 @@ void settings_default(Settings *s) {
   s->fast_menus = false;
   s->ff_speed = 3;
   s->holdable_items = 2;
-  s->extra_item_hud = true;
+  s->extra_item_hud = ITEM_HUD_ALL;
   s->split_item_hud = false;
   s->dual_screen = false;
   s->haptics = true;
@@ -52,7 +60,9 @@ void settings_parse(Settings *s, const char *text) {
       else if (!strcmp(key, "four_slots")) s->holdable_items = !strcmp(value, "on") ? 4 : 2;
       else if (!strcmp(key, "holdable_items") && (!strcmp(value, "2") || !strcmp(value, "4") || !strcmp(value, "6"))) s->holdable_items = atoi(value);
       else if (!strcmp(key, "item_hud_layout") && (!strcmp(value, "bar") || !strcmp(value, "controller"))) s->split_item_hud = !strcmp(value, "bar");
-      else if (!strcmp(key, "extra_item_hud") && (!strcmp(value, "on") || !strcmp(value, "off"))) s->extra_item_hud = !strcmp(value, "on");
+      else if (!strcmp(key, "extra_item_hud")) {
+        for (int i = 0; i < ITEM_HUD_MODES; i++) if (!strcmp(value, item_hud_keys[i])) s->extra_item_hud = (ItemHudMode)i;
+      }
       else if (!strcmp(key, "d1_randomizer")) s->d1_randomizer = !strcmp(value, "on");
       else if (!strcmp(key, "essence_tracker")) s->essence_tracker = !strcmp(value, "on");
       else if (!strcmp(key, "dual_screen")) s->dual_screen = !strcmp(value, "on");
@@ -72,7 +82,7 @@ void settings_parse(Settings *s, const char *text) {
 int settings_format(const Settings *s, char *out, size_t size) {
   int n = snprintf(out, size, "volume=%d\nfullscreen=%s\nfilter=%s\nscale=%s\nwidescreen=%s\ndim_sides=%s\ngbc_colours=%s\nfast_text=%s\nfast_menus=%s\nfast_forward=%d\nquick_swap=%s\nholdable_items=%d\nextra_item_hud=%s\nhaptics=%s\ncontroller_style=%s\n",
                    s->volume, s->fullscreen ? "on" : "off", filter_keys[s->filter], s->fill ? "fill" : "pixel", s->widescreen == WIDE_16_10 ? "16:10" : s->widescreen == WIDE_16_9 ? "on" : "off", s->dim_sides ? "on" : "off", s->gbc_colours ? "on" : "off",
-                   s->fast_text ? "on" : "off", s->fast_menus ? "on" : "off", s->ff_speed, s->quick_swap ? "on" : "off", s->holdable_items, s->extra_item_hud ? "on" : "off",
+                   s->fast_text ? "on" : "off", s->fast_menus ? "on" : "off", s->ff_speed, s->quick_swap ? "on" : "off", s->holdable_items, item_hud_keys[s->extra_item_hud],
                    s->haptics ? "on" : "off", pad_style_keys[s->pad_style < STYLES ? s->pad_style : STYLE_AUTO]);
   if (n < (int)size) n += snprintf(out + n, size - n, "item_hud_layout=%s\n", s->split_item_hud ? "bar" : "controller");
   if (n < (int)size) n += snprintf(out + n, size - n, "dual_screen=%s\n", s->dual_screen ? "on" : "off");
@@ -88,7 +98,7 @@ void settings_menu_open(SettingsMenu *m, bool phone) {
 }
 
 bool settings_row_shown(const SettingsMenu *m, const Settings *s, SettingsRow r) {
-  if (r == SET_ITEM_HUD_LAYOUT) return s->holdable_items == 6 && s->extra_item_hud && s->widescreen != WIDE_OFF;
+  if (r == SET_ITEM_HUD_LAYOUT) return s->holdable_items == 6 && s->extra_item_hud == ITEM_HUD_ALL && s->widescreen != WIDE_OFF;
   if (r == SET_EXTRA_ITEM_HUD) return s->holdable_items == 6;
   if (r == SET_MODS) return false; // Deferred until the mods release.
   if (r == SET_HAPTICS || r == SET_DUAL_SCREEN) return m->phone;
@@ -128,7 +138,11 @@ MenuAction settings_press(SettingsMenu *m, Settings *s, UiButton b, SettingsRow 
   case SET_QUICK_SWAP: if (dir) s->quick_swap = !s->quick_swap; break;
   case SET_HOLDABLE_ITEMS: s->holdable_items = 2 + (s->holdable_items - 2 + 2 * dir + 6) % 6; break;
   case SET_ITEM_HUD_LAYOUT: if (dir) s->split_item_hud = !s->split_item_hud; break;
-  case SET_EXTRA_ITEM_HUD: if (dir) s->extra_item_hud = !s->extra_item_hud; break;
+  case SET_EXTRA_ITEM_HUD: {
+    int modes = s->widescreen == WIDE_OFF ? 2 : ITEM_HUD_MODES;
+    if (dir) s->extra_item_hud = (settings_item_hud(s) + modes + dir) % modes;
+    break;
+  }
   case SET_HAPTICS: if (dir) s->haptics = !s->haptics; break;
   case SET_PAD_STYLE: s->pad_style = (PadStyle)((s->pad_style + dir + STYLES) % STYLES); break;
   case SET_PORTABLE: if (dir) s->portable = !s->portable; break;

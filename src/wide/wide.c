@@ -568,7 +568,7 @@ static void draw_compact_slot(const GBSample *s, const WideOptions *o, const Slo
 // face buttons. Keep the original-width room clear with one compact extra row.
 static void draw_six_hud(const GBSample *s, const WideOptions *o, const SlotIcons *icons, uint8_t *rgb, int width) {
   if (!icons->show || rd(s, W_OPENED_MENU)) return;
-  if (width != FB_W && o->split_item_hud) {
+  if (width != FB_W && o->item_hud != WIDE_HUD_CONTROLLER) {
     // The native A/B boxes and the two extra face slots are already in the top bar.
     int left_slot = o->diamond_order && o->diamond_order[HUD_L] == HUD_R ? HUD_R : HUD_L;
     int right_slot = left_slot == HUD_L ? HUD_R : HUD_L;
@@ -854,7 +854,7 @@ void wide_render(const GBSample *s, const WideOptions *o, uint8_t *out) {
   const uint8_t *fill = menu && menu_rgb_set ? menu_rgb : o->border;
   int viewport = o->compact ? UI_W_16_10 : WIDE_W;
   int side = (viewport - FB_W) / 2;
-  bool four_on_top = o->extra_slots == 2 || (o->extra_slots == 4 && o->split_item_hud && icons.show && !menu);
+  bool four_on_top = o->extra_slots == 2 || (o->extra_slots == 4 && o->item_hud != WIDE_HUD_CONTROLLER && icons.show && !menu);
   // The dungeon HUD puts key × count above three money digits. Identify the actual
   // drawn tiles so transitions and Subrosia's ore-chunk display keep their native artwork.
   int money_x = 0;
@@ -926,5 +926,5 @@ void wide_render(const GBSample *s, const WideOptions *o, uint8_t *out) {
     memcpy(row + side * 3, middle + (size_t)y * FB_W * 3, FB_W * 3);
   }
   if (o->compact && o->extra_slots == 4 && four_on_top && bar_shown) center_compact_item_bar(s, out);
-  if (o->extra_slots == 4 && bar_shown) draw_six_hud(s, o, &icons, out, viewport);
+  if (o->extra_slots == 4 && bar_shown && o->item_hud != WIDE_HUD_TOP_FOUR) draw_six_hud(s, o, &icons, out, viewport);
 }
