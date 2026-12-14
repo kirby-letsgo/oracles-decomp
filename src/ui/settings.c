@@ -15,6 +15,7 @@ ItemHudMode settings_item_hud(const Settings *s) {
 
 void settings_default(Settings *s) {
   s->volume = 10;
+  s->low_health_beep = true;
   s->fullscreen = false;
   s->filter = FILTER_SHARP;
   s->fill = false;
@@ -49,6 +50,7 @@ void settings_parse(Settings *s, const char *text) {
     snprintf(line, sizeof line, "%.*s", (int)(len < sizeof line ? len : sizeof line - 1), p);
     if (sscanf(line, " %31[a-z0-9_] = %255s", key, value) == 2) {
       if (!strcmp(key, "volume")) { int v = atoi(value); if (v >= 0 && v <= 10) s->volume = v; }
+      else if (!strcmp(key, "low_health_beep") && (!strcmp(value, "on") || !strcmp(value, "off"))) s->low_health_beep = !strcmp(value, "on");
       else if (!strcmp(key, "fullscreen")) s->fullscreen = !strcmp(value, "on");
       else if (!strcmp(key, "scale")) s->fill = !strcmp(value, "fill");
       else if (!strcmp(key, "widescreen")) s->widescreen = !strcmp(value, "16:10") ? WIDE_16_10 : !strcmp(value, "on") ? WIDE_16_9 : WIDE_OFF;
@@ -82,8 +84,8 @@ void settings_parse(Settings *s, const char *text) {
 }
 
 int settings_format(const Settings *s, char *out, size_t size) {
-  int n = snprintf(out, size, "volume=%d\nfullscreen=%s\nfilter=%s\nscale=%s\nwidescreen=%s\ndim_sides=%s\ngbc_colours=%s\nfast_text=%s\nfast_menus=%s\nfast_forward=%d\nquick_swap=%s\nholdable_items=%d\nextra_item_hud=%s\nhaptics=%s\ncontroller_style=%s\n",
-                   s->volume, s->fullscreen ? "on" : "off", filter_keys[s->filter], s->fill ? "fill" : "pixel", s->widescreen == WIDE_16_10 ? "16:10" : s->widescreen == WIDE_16_9 ? "on" : "off", s->dim_sides ? "on" : "off", s->gbc_colours ? "on" : "off",
+  int n = snprintf(out, size, "volume=%d\nlow_health_beep=%s\nfullscreen=%s\nfilter=%s\nscale=%s\nwidescreen=%s\ndim_sides=%s\ngbc_colours=%s\nfast_text=%s\nfast_menus=%s\nfast_forward=%d\nquick_swap=%s\nholdable_items=%d\nextra_item_hud=%s\nhaptics=%s\ncontroller_style=%s\n",
+                   s->volume, s->low_health_beep ? "on" : "off", s->fullscreen ? "on" : "off", filter_keys[s->filter], s->fill ? "fill" : "pixel", s->widescreen == WIDE_16_10 ? "16:10" : s->widescreen == WIDE_16_9 ? "on" : "off", s->dim_sides ? "on" : "off", s->gbc_colours ? "on" : "off",
                    s->fast_text ? "on" : "off", s->fast_menus ? "on" : "off", s->ff_speed, s->quick_swap ? "on" : "off", s->holdable_items, item_hud_keys[s->extra_item_hud],
                    s->haptics ? "on" : "off", pad_style_keys[s->pad_style < STYLES ? s->pad_style : STYLE_AUTO]);
   if (n < (int)size) n += snprintf(out + n, size - n, "item_hud_layout=%s\n", s->split_item_hud ? "bar" : "controller");
@@ -128,6 +130,7 @@ MenuAction settings_press(SettingsMenu *m, Settings *s, UiButton b, SettingsRow 
   }
   switch (m->sel) {
   case SET_VOLUME: s->volume = s->volume + dir < 0 ? 0 : s->volume + dir > 10 ? 10 : s->volume + dir; break;
+  case SET_LOW_HEALTH_BEEP: if (dir) s->low_health_beep = !s->low_health_beep; break;
   case SET_SCREEN: s->filter = (ScreenFilter)((s->filter + dir + FILTERS) % FILTERS); break;
   case SET_SWAP_SCREENS: if (dir) s->swap_screens = !s->swap_screens; break;
   case SET_DUAL_SCREEN: if (dir) s->dual_screen = !s->dual_screen; break;

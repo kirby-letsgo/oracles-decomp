@@ -707,6 +707,7 @@ static void apply_game_settings(void) {
 #ifdef __ANDROID__
   companion_set_displays(settings.dual_screen, settings.swap_screens);
 #endif
+  features.mute_low_health_beep = !settings.low_health_beep;
   features.fast_text = settings.fast_text;
   features.quick_swap = settings.quick_swap;
   features.fast_menus = settings.fast_menus;

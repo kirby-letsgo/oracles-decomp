@@ -4857,7 +4857,7 @@ void playHeartBeepAtInterval_hook(GB *gb) {
   BASE(playHeartBeepAtInterval);
   CYC(b_+0, b_+3); A = W8(w1Link_id);
   CYC(b_+3, b_+4); A = alu_dec8(gb, A);
-  if (F & FZ) { CYCT(b_+4, b_+5); ret_effect(gb); return; }
+  if ((F & FZ) || features.mute_low_health_beep) { CYCT(b_+4, b_+5); ret_effect(gb); return; }
   CYC(b_+4, b_+5);
   CYC(b_+5, b_+8); A = W8(wFrameCounter);
   CYC(b_+8, b_+10); alu_and(gb, 0x3f);

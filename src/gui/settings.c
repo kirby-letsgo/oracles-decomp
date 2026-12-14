@@ -3,7 +3,7 @@
 
 static const char *const filter_labels[FILTERS] = {"Sharp", "Lines", "LCD", "CRT", "xBRZ", "HQX"};
 static const char *const pad_style_labels[STYLES] = {"Auto", "Nintendo", "Xbox", "PlayStation"};
-static const char *const setting_labels[SET_ROWS] = {"Volume", "Screen", "Dual screen", "Swap screens", "Scale", "Widescreen", "Dim sides", "Colours", "Fullscreen",
+static const char *const setting_labels[SET_ROWS] = {"Volume", "Low-health beep", "Screen", "Dual screen", "Swap screens", "Scale", "Widescreen", "Dim sides", "Colours", "Fullscreen",
                                                      "Fast text", "Fast menus", "Fast-forward", "Quick swap", "Holdable items", "Extra item HUD", "Item HUD layout", "Vibration", "Controls", "Pad button names", "Save sync", "Portable", "Version", "Copy error log", "Mods"};
 
 static const char *section_before(int r) {
@@ -22,6 +22,7 @@ static const char *section_before(int r) {
 static int toggle_of(const Settings *s, int r) {
   bool v;
   switch (r) {
+  case SET_LOW_HEALTH_BEEP: v = s->low_health_beep; break;
   case SET_DIM_SIDES: v = s->dim_sides; break;
   case SET_FULLSCREEN: v = s->fullscreen; break;
   case SET_FAST_TEXT: v = s->fast_text; break;

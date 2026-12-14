@@ -187,6 +187,8 @@ static void settings_round_trip(void) {
   Settings s, back;
   settings_default(&s);
   ASSERT_EQ(s.volume, 10);
+  ASSERT(s.low_health_beep);
+  s.low_health_beep = false;
   ASSERT_EQ(s.holdable_items, 2);
   settings_parse(&s, "four_slots=on\n");
   ASSERT_EQ(s.holdable_items, 4);
@@ -219,6 +221,7 @@ static void settings_round_trip(void) {
   ASSERT_EQ(back.widescreen, WIDE_16_9);
   ASSERT(back.essence_tracker);
   ASSERT_EQ(back.volume, 3);
+  ASSERT(!back.low_health_beep);
   ASSERT_EQ(back.filter, FILTER_CRT);
   ASSERT_EQ(back.ff_speed, FF_SPEED_MAX);
   ASSERT(back.gbc_colours && back.fullscreen && back.fill && back.widescreen && !back.dim_sides && !back.haptics);
@@ -251,6 +254,10 @@ static void settings_menu_changes_values(void) {
   settings_press(&m, &s, UI_LEFT, &row);
   ASSERT_EQ(s.volume, 9);
   settings_press(&m, &s, UI_DOWN, &row);
+  ASSERT_EQ(m.sel, SET_LOW_HEALTH_BEEP);
+  settings_press(&m, &s, UI_ACCEPT, &row);
+  ASSERT(!s.low_health_beep);
+  settings_press(&m, &s, UI_DOWN, &row);
   settings_press(&m, &s, UI_LEFT, &row);
   ASSERT_EQ(s.filter, FILTERS - 1);                     // wraps backwards, to whichever is last
   settings_press(&m, &s, UI_DOWN, &row);
@@ -258,6 +265,8 @@ static void settings_menu_changes_values(void) {
   ASSERT(s.fill);
   settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_UP, &row);
+  settings_press(&m, &s, UI_UP, &row);
+  ASSERT_EQ(m.sel, SET_VOLUME);
   settings_press(&m, &s, UI_UP, &row);
   ASSERT(!settings_row_shown(&m, &s, SET_MODS));
   ASSERT_EQ(m.sel, SET_ERROR_LOG);                      // unavailable until a report exists

@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 typedef struct {
+  bool mute_low_health_beep;
   bool fast_text;               // each line of a text box appears at once
   bool quick_swap;              // a button swaps the A and B items
   bool fast_menus;              // the fades into and out of the inventory and map take 4 frames
