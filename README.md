@@ -25,8 +25,8 @@ Play **Oracle of Ages** and **Oracle of Seasons** natively on macOS, Windows, Li
 - **Quick swap and up to 6 item slots** — optional, off by default
 - **Mods** — Lua folder mods; see [MODDING.md](MODDING.md). The in-app Mods screen is
   hidden until the upcoming mods release.
-- **Android dual-screen support** — use the second screen for touch inventory, maps and walkthroughs. Turn on **Settings → Dual screen** to reveal **Swap screens** and choose which display shows the game.
-- **Desktop dual-screen support** — turn on **Settings → Dual screen** for a separate Inventory and Map window. Drag it to a second monitor or keep it beside the game.
+- **Android dual-screen support** — use the second screen for touch inventory, maps and walkthroughs. Turn on **Settings → Dual screen** to reveal **Swap screens** and choose which display shows the game. Tap the gear on the companion screen to choose a preset or a custom RGB background and show or hide Inventory, Map, and Guide.
+- **Desktop dual-screen support** — turn on **Settings → Dual screen** for a separate Inventory and Map window. Drag it to a second monitor or keep it beside the game. Its **Settings** tab lets you choose a preset or a custom RGB background and which tabs appear.
 
 ## Player guides
 

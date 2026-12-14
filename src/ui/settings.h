@@ -14,6 +14,8 @@ typedef enum { FILTER_SHARP, FILTER_SCANLINES, FILTER_LCD, FILTER_CRT,
 typedef enum { WIDE_OFF, WIDE_16_10, WIDE_16_9, WIDE_MODES } WidescreenMode;
 typedef enum { ITEM_HUD_AB_ONLY, ITEM_HUD_ALL, ITEM_HUD_TOP_FOUR, ITEM_HUD_MODES } ItemHudMode;
 
+typedef enum { COMPANION_PARCHMENT, COMPANION_FOREST, COMPANION_BLACK, COMPANION_CUSTOM, COMPANION_THEMES } CompanionTheme;
+
 typedef struct {
   int volume;                   // 0..10
   bool low_health_beep;
@@ -34,6 +36,9 @@ typedef struct {
   bool essence_tracker;         // bundled official mod; applied when a game starts
   bool swap_screens;
   bool dual_screen;             // Companion display on Android, companion window on desktop
+  CompanionTheme companion_theme;
+  unsigned companion_color;     // 24-bit RGB for the custom background
+  bool companion_inventory, companion_map;
   bool haptics;                 // a tick when a finger presses a control or taps a menu (Android)
   PadStyle pad_style;           // the names on screen for a controller: Auto follows the pad's type
   Bindings bindings;

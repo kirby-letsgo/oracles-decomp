@@ -205,6 +205,11 @@ static void settings_round_trip(void) {
   s.essence_tracker = true;
   s.volume = 3; s.filter = FILTER_CRT; s.gbc_colours = true; s.fullscreen = true; s.fill = true;
   s.widescreen = WIDE_16_10; s.dim_sides = false;
+  ASSERT(s.companion_inventory && s.companion_map);
+  ASSERT_EQ(s.companion_theme, COMPANION_FOREST);
+  s.companion_map = false;
+  s.companion_theme = COMPANION_CUSTOM;
+  s.companion_color = 0x072da1;
   ASSERT(s.haptics);                                    // on until the player turns it off
   s.haptics = false;
   ASSERT_EQ(s.ff_speed, 3);
@@ -215,6 +220,11 @@ static void settings_round_trip(void) {
   settings_parse(&back, buf);
   ASSERT_EQ(back.holdable_items, 6);
   ASSERT_EQ(back.extra_item_hud, ITEM_HUD_TOP_FOUR);
+  ASSERT(back.companion_inventory && !back.companion_map);
+  ASSERT_EQ(back.companion_theme, COMPANION_CUSTOM);
+  ASSERT_EQ(back.companion_color, 0x072da1);
+  settings_parse(&back, "companion_color=3xyz12\n");
+  ASSERT_EQ(back.companion_color, 0x072da1);
   ASSERT(back.split_item_hud);
   ASSERT_EQ(back.widescreen, WIDE_16_10);
   settings_parse(&back, "widescreen=on\n");

@@ -27,6 +27,9 @@ static SDL_Window *other_window(SDL_Window *main) {
   return other;
 }
 
+static int writes;
+static void stored(void) { writes++; }
+
 int main(int argc, char **argv) {
   ASSERT_EQ(argc, 2);
   size_t size;
@@ -46,10 +49,11 @@ int main(int argc, char **argv) {
   ASSERT(SDL_Init(SDL_INIT_VIDEO));
   SDL_Window *main = SDL_CreateWindow("Game", 640, 480, 0);
   ASSERT(main);
-  ASSERT(desktop_companion_enable(main, true));
+  Settings prefs = {.dual_screen = true, .companion_inventory = true, .companion_map = true, .companion_theme = COMPANION_FOREST};
+  ASSERT(desktop_companion_apply(main, &prefs, stored));
   SDL_Window *other = other_window(main);
   ASSERT(other);
-  ASSERT(desktop_companion_enable(main, true));
+  ASSERT(desktop_companion_apply(main, &prefs, stored));
   ASSERT(other_window(main) == other);
 
   uint8_t glyphs[HUD_SLOTS] = {0};
@@ -62,7 +66,7 @@ int main(int argc, char **argv) {
   click(other, 30, 80); // Reject the queued request if a cutscene starts.
   companion_update(gb, true, false, glyphs);
   ASSERT_EQ(W8(wInventoryA), 5);
-  click(other, 240, 20); // Map.
+  click(other, 150, 20); // Map.
   click(other, 110, 140);
   click(other, 30, 80);
   companion_update(gb, true, true, glyphs);
@@ -73,18 +77,43 @@ int main(int argc, char **argv) {
   companion_update(gb, true, true, glyphs);
   ASSERT_EQ(W8(wInventoryA), 3);
 
+  click(other, 268, 20); // Settings.
+  click(other, 266, 83); // Custom.
+  click(other, 65, 136);  // Red = 0x12.
+  click(other, 99, 163);  // Green = 0x34.
+  click(other, 133, 190); // Blue = 0x56.
+  ASSERT_EQ(prefs.companion_color, 0x123456);
+  click(other, 200, 83); // Black.
+  click(other, 266, 83); // Reopening Custom recalls the last color.
+  ASSERT_EQ(prefs.companion_theme, COMPANION_CUSTOM);
+  ASSERT_EQ(prefs.companion_color, 0x123456);
+  click(other, 200, 83);
+  click(other, 100, 160);
+  click(other, 100, 200);
+  ASSERT_EQ(writes, 9);
+  ASSERT_EQ(prefs.companion_theme, COMPANION_BLACK);
+  ASSERT(!prefs.companion_inventory && !prefs.companion_map);
+  click(other, 156, 20); // Only Settings remains.
+  click(other, 100, 160);
+  ASSERT(prefs.companion_inventory);
+  click(other, 75, 20);
+  click(other, 110, 140);
+  click(other, 30, 80);
+  companion_update(gb, true, true, glyphs);
+  ASSERT_EQ(W8(wInventoryA), 5);
+
   SDL_Event event = {0};
   event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
   event.window.windowID = SDL_GetWindowID(main);
   ASSERT(!desktop_companion_event(&event));
   event.window.windowID = SDL_GetWindowID(other);
   ASSERT(desktop_companion_event(&event));
-  ASSERT(desktop_companion_enable(main, false));
+  desktop_companion_close();
   ASSERT(!other_window(main));
-  ASSERT(desktop_companion_enable(main, true));
+  ASSERT(desktop_companion_apply(main, &prefs, stored));
   ASSERT(other_window(main));
   companion_clear();
-  desktop_companion_enable(main, false);
+  desktop_companion_close();
   SDL_DestroyWindow(main);
   SDL_Quit();
   free(rom);

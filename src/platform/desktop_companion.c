@@ -7,13 +7,21 @@
 #include "wide/item.h"
 #include <string.h>
 
-enum { WIDTH = 320, HEIGHT = 320, TAB_INVENTORY = 1, TAB_MAP, SLOT = 10, ITEM = 32, FLOOR = 70 };
+enum { WIDTH = 320, HEIGHT = 320, TAB_INVENTORY = 1, TAB_MAP, TAB_SETTINGS, TOGGLE_INVENTORY, TOGGLE_MAP, THEME = 6, SLOT = 10, ITEM = 32, FLOOR = 70, CHANNEL = 80, SLIDER_X = 47 };
 enum { INK = 0x19261f, PANEL = 0x304137, PAPER = 0xf5efda, GOLD = 0xefcf81 };
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *icons, *map_texture;
 static GB *game;
-static bool seasons, playable, map_tab, art_valid, map_valid;
+static bool seasons, playable, art_valid, map_valid;
+static int tab = TAB_INVENTORY;
+static Settings *prefs;
+static void (*store_preferences)(void);
+static const char *const theme_names[] = {"Parchment", "Forest", "Black", "Custom"};
+static const int backgrounds[] = {0xf1e6be, INK, 0};
+static unsigned drag_color;
+static SDL_FingerID drag_finger;
+static bool touch_drag;
 static InventoryArt art;
 static uint8_t icon_page[256], glyph[HUD_SLOTS];
 static int selected, pending_item, pending_slot, pressed, selected_floor, flashed_slot;
@@ -22,6 +30,26 @@ static OverworldMap world;
 static DungeonMap dungeon;
 static struct { SDL_FRect rect; int action; } buttons[32];
 static int button_count;
+
+static bool dragging_color(void) { return pressed >= CHANNEL && pressed < CHANNEL+3; }
+
+static unsigned background(void) {
+  if (prefs->companion_theme == COMPANION_CUSTOM)
+    return dragging_color() ? drag_color : prefs->companion_color;
+  return backgrounds[prefs->companion_theme];
+}
+
+static float linear_channel(unsigned value) {
+  float c = (float)(value & 255) / 255;
+  return c <= 0.04045f ? c / 12.92f : SDL_powf((c+0.055f)/1.055f, 2.4f);
+}
+
+static int page_text(void) {
+  if (prefs->companion_theme != COMPANION_CUSTOM) return prefs->companion_theme == COMPANION_PARCHMENT ? INK : PAPER;
+  unsigned rgb = background();
+  float luminance = 0.2126f*linear_channel(rgb >> 16) + 0.7152f*linear_channel(rgb >> 8) + 0.0722f*linear_channel(rgb);
+  return luminance > 0.179f ? 0 : 0xffffff;
+}
 
 static void color(int rgb) {
   SDL_SetRenderDrawColor(renderer, rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255);
@@ -104,7 +132,7 @@ static void inventory(void) {
   }
   bool equip = can_equip();
   if (!owned[selected] || !equip) selected = 0;
-  label(12, 46, "Equipped", PAPER);
+  label(12, 46, "Equipped", page_text());
   int slots = 2 + features.extra_slots;
   int step = 296 / slots;
   // Biggoron's Sword occupies both hands. A full inventory cannot stow both
@@ -120,7 +148,7 @@ static void inventory(void) {
     label(cell.x+3, cell.y+3, slot_label(i, buf), flash ? INK : PAPER);
     icon(assigned[i], cell, 24);
   }
-  label(12, 112, equip ? "Items" : "Items (equip during play)", PAPER);
+  label(12, 112, equip ? "Items" : "Items (equip during play)", page_text());
   for (int i = 0; i < count; i++) {
     int id = ids[i];
     SDL_FRect cell = button(equip ? ITEM+id : 0, 12+(i%4)*75, 126+(i/4)*38, 71, 35, selected == id);
@@ -132,7 +160,7 @@ static void inventory(void) {
       label(cell.x + cell.w - strlen(s)*8 - 2, cell.y + cell.h-10, s, selected == id ? INK : PAPER);
     }
   }
-  if (!count) label(12, 128, "No items yet", PAPER);
+  if (!count) label(12, 128, "No items yet", page_text());
 }
 
 static void update_map(void) {
@@ -174,7 +202,7 @@ static void map(void) {
   update_map();
   bool inside = world.plane == 2;
   if (!map_texture) {
-    label(12, 48, inside ? "No mapped floors yet" : "Map unavailable", PAPER);
+    label(12, 48, inside ? "No mapped floors yet" : "Map unavailable", page_text());
     return;
   }
   int room = inside ? dungeon.link_cell : world.room;
@@ -185,7 +213,7 @@ static void map(void) {
   SDL_FRect src = {0, inside ? selected_floor * h : 0, w, h};
   SDL_FRect dst = {(WIDTH-w*scale)/2, 60+(256-h*scale)/2, w*scale, h*scale};
   if (inside) {
-    label(12, 48, "Dungeon map", PAPER);
+    label(12, 48, "Dungeon map", page_text());
     int x = 12;
     for (int i = 0; i < dungeon.floors; i++) {
       if (!(dungeon.visible & (1 << i))) continue;
@@ -199,7 +227,7 @@ static void map(void) {
     }
   } else {
     label(12, 46, seasons ? (world.plane ? "Subrosia" : "Holodrum") :
-                              (world.plane ? "Labrynna - Past" : "Labrynna - Present"), PAPER);
+                              (world.plane ? "Labrynna - Past" : "Labrynna - Present"), page_text());
   }
   SDL_RenderTexture(renderer, map_texture, &src, &dst);
   int x = (room % cols)*8+3, y = (room / cols)*8+3;
@@ -216,19 +244,67 @@ static void map(void) {
   }
 }
 
+static void color_sliders(void) {
+  const char *names[] = {"R", "G", "B"};
+  const int tints[] = {0xff9791, 0x9dde9b, 0x9abaff};
+  unsigned rgb = background();
+  char hex[8];
+  SDL_snprintf(hex, sizeof hex, "#%06X", rgb);
+  label(252, 110, hex, page_text());
+  for (int i = 0; i < 3; i++) {
+    int y = 124+i*27;
+    button(CHANNEL+i, 12, y, 296, 24, false);
+    label(22, y+8, names[i], PAPER);
+    int value = (rgb >> (16-8*i)) & 255;
+    SDL_FRect track = {SLIDER_X, y+10, 256, 4};
+    color(INK); SDL_RenderFillRect(renderer, &track);
+    track.w = value;
+    color(tints[i]); SDL_RenderFillRect(renderer, &track);
+    SDL_FRect thumb = {SLIDER_X+value-2, y+4, 5, 16};
+    color(PAPER); SDL_RenderFillRect(renderer, &thumb);
+  }
+}
+
+static void settings_page(void) {
+  label(12, 54, "Background", page_text());
+  for (int i = 0; i < COMPANION_THEMES; i++) {
+    bool active = i == (int)prefs->companion_theme;
+    SDL_FRect r = button(THEME+i, 12+i*75, 70, 73, 32, active);
+    label(r.x+(r.w-strlen(theme_names[i])*8)/2, r.y+12, theme_names[i], active ? INK : PAPER);
+  }
+  int top = 126;
+  if (prefs->companion_theme == COMPANION_CUSTOM) {
+    color_sliders();
+    top = 216;
+  }
+  label(12, top, "Visible tabs", page_text());
+  for (int i = 0; i < 2; i++) {
+    bool shown = i ? prefs->companion_map : prefs->companion_inventory;
+    SDL_FRect r = button(TOGGLE_INVENTORY+i, 12, top+16+i*40, 296, 36, false);
+    label(22, r.y+14, i ? "Map" : "Inventory", PAPER);
+    label(272, r.y+14, shown ? "On" : "Off", shown ? GOLD : PAPER);
+  }
+}
+
 static void draw(void) {
   if (!renderer) return;
   button_count = 0;
-  color(INK);
+  color(background());
   SDL_RenderClear(renderer);
-  for (int i = 0; i < 2; i++) {
-    bool active = i == (int)map_tab;
-    const char *name = i ? "Map" : "Inventory";
-    SDL_FRect cell = button(TAB_INVENTORY+i, 12+i*150, 8, 146, 28, active);
+  const char *names[] = {"Inventory", "Map", "Settings"};
+  int step = 300 / (1 + prefs->companion_inventory + prefs->companion_map);
+  int x = 12;
+  for (int id = TAB_INVENTORY; id <= TAB_SETTINGS; id++) {
+    if ((id == TAB_INVENTORY && !prefs->companion_inventory) || (id == TAB_MAP && !prefs->companion_map)) continue;
+    bool active = tab == id;
+    const char *name = names[id-TAB_INVENTORY];
+    SDL_FRect cell = button(id, x, 8, step-4, 28, active);
     label(cell.x + (cell.w-strlen(name)*8)/2, cell.y+10, name, active ? INK : PAPER);
+    x += step;
   }
-  if (!loaded()) label(12, 64, "Open a save to see your items and map.", PAPER);
-  else if (map_tab) map();
+  if (tab == TAB_SETTINGS) settings_page();
+  else if (!loaded()) label(12, 64, tab == TAB_MAP ? "Open a save to see your map." : "Open a save to see your items.", page_text());
+  else if (tab == TAB_MAP) map();
   else inventory();
   SDL_RenderPresent(renderer);
 }
@@ -287,16 +363,22 @@ static void place_window(SDL_Window *game_window) {
                         SDL_clamp(y, bounds.y+24, bounds.y+SDL_max(24,bounds.h-h)));
 }
 
-bool desktop_companion_enable(SDL_Window *game_window, bool enabled) {
-  if (enabled == (window != NULL)) return true;
-  if (!enabled) {
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
-    renderer = NULL; window = NULL; icons = map_texture = NULL;
-    selected = pending_item = pressed = 0;
-    art_valid = map_valid = false;
-    return true;
-  }
+void desktop_companion_close(void) {
+  if (!window) return;
+  SDL_DestroyRenderer(renderer);
+  SDL_DestroyWindow(window);
+  renderer = NULL; window = NULL; icons = map_texture = NULL;
+  selected = pending_item = pressed = 0;
+  art_valid = map_valid = false;
+}
+
+bool desktop_companion_apply(SDL_Window *game_window, Settings *settings, void (*store)(void)) {
+  prefs = settings;
+  store_preferences = store;
+  if (!prefs->dual_screen) { desktop_companion_close(); return true; }
+  if ((tab == TAB_INVENTORY && !prefs->companion_inventory) || (tab == TAB_MAP && !prefs->companion_map))
+    tab = prefs->companion_inventory ? TAB_INVENTORY : prefs->companion_map ? TAB_MAP : TAB_SETTINGS;
+  if (window) { draw(); return true; }
   if (!SDL_CreateWindowAndRenderer("Oracles - Companion", 440, 440,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN, &window, &renderer)) return false;
   SDL_SetWindowMinimumSize(window, WIDTH, HEIGHT);
@@ -321,27 +403,62 @@ bool desktop_companion_event(const SDL_Event *ev) {
   if (ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_KEY_UP) return false;
   if (ev->type == SDL_EVENT_WINDOW_EXPOSED || ev->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) draw();
   float x, y;
-  bool down;
+  bool down = false, motion = false;
+  bool finger = ev->type == SDL_EVENT_FINGER_DOWN || ev->type == SDL_EVENT_FINGER_UP || ev->type == SDL_EVENT_FINGER_MOTION;
   if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP) {
     if (ev->button.which == SDL_TOUCH_MOUSEID || ev->button.button != SDL_BUTTON_LEFT) return true;
     x = ev->button.x; y = ev->button.y;
     down = ev->button.down;
-  } else if (ev->type == SDL_EVENT_FINGER_DOWN || ev->type == SDL_EVENT_FINGER_UP) {
-    if (ev->tfinger.touchID == SDL_MOUSE_TOUCHID) return true;
+  } else if (ev->type == SDL_EVENT_MOUSE_MOTION) {
+    if (!dragging_color() || ev->motion.which == SDL_TOUCH_MOUSEID) return true;
+    x = ev->motion.x; y = ev->motion.y;
+    motion = true;
+  } else if (finger) {
+    motion = ev->type == SDL_EVENT_FINGER_MOTION;
+    if (ev->tfinger.touchID == SDL_MOUSE_TOUCHID || (motion && !dragging_color())) return true;
     int w, h;
     SDL_GetWindowSize(window, &w, &h);
     x = ev->tfinger.x*w; y = ev->tfinger.y*h;
     down = ev->type == SDL_EVENT_FINGER_DOWN;
   } else {
-    if (ev->type == SDL_EVENT_WINDOW_FOCUS_LOST || ev->type == SDL_EVENT_FINGER_CANCELED) pressed = 0;
+    if (ev->type == SDL_EVENT_WINDOW_FOCUS_LOST || (ev->type == SDL_EVENT_FINGER_CANCELED &&
+        (!dragging_color() || (touch_drag && ev->tfinger.fingerID == drag_finger)))) {
+      pressed = 0;
+      draw();
+    }
     return true;
   }
+  if (dragging_color() && (finger != touch_drag || (finger && ev->tfinger.fingerID != drag_finger))) return true;
   float lx, ly;
   if (!SDL_RenderCoordinatesFromWindow(renderer, x, y, &lx, &ly)) return true;
   int action = hit(lx, ly);
-  if (down) { pressed = action; return true; }
+  if (down) {
+    pressed = action;
+    if (!dragging_color()) return true;
+    touch_drag = finger;
+    if (finger) drag_finger = ev->tfinger.fingerID;
+    drag_color = prefs->companion_color;
+  }
+  if (dragging_color()) {
+    int shift = (2 - (pressed-CHANNEL)) * 8;
+    unsigned value = (unsigned)SDL_clamp(SDL_roundf(lx-SLIDER_X), 0, 255);
+    drag_color = (drag_color & ~(255u << shift)) | (value << shift);
+    if (!down && !motion) {
+      prefs->companion_color = drag_color;
+      pressed = 0;
+      store_preferences();
+    }
+    draw();
+    return true;
+  }
   if (action && action == pressed) {
-    if (action == TAB_INVENTORY || action == TAB_MAP) { map_tab = action == TAB_MAP; selected = 0; }
+    if (action <= TAB_SETTINGS) { tab = action; selected = 0; }
+    else if (action == TOGGLE_INVENTORY || action == TOGGLE_MAP || (action >= THEME && action < THEME+COMPANION_THEMES)) {
+      if (action == TOGGLE_INVENTORY) prefs->companion_inventory = !prefs->companion_inventory;
+      else if (action == TOGGLE_MAP) prefs->companion_map = !prefs->companion_map;
+      else prefs->companion_theme = (CompanionTheme)(action-THEME);
+      store_preferences();
+    }
     else if (action >= FLOOR) selected_floor = action-FLOOR;
     else if (action >= ITEM) selected = selected == action-ITEM ? 0 : action-ITEM;
     else { pending_item = selected; pending_slot = action-SLOT; }

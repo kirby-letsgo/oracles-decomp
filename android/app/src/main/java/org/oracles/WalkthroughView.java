@@ -114,6 +114,8 @@ final class WalkthroughView extends LinearLayout {
         addView(reader, new LayoutParams(-1, 0, 1));
     }
 
+    void setStatusColor(int color) { status.setTextColor(color); }
+
     private void pageFailed(WebResourceRequest request) {
         if (closed || game == null) return;
         String url = request.getUrl().toString();

@@ -709,7 +709,7 @@ static void apply_game_settings(SDL_Window *win) {
   (void)win;
   companion_set_displays(settings.dual_screen, settings.swap_screens);
 #else
-  if (!desktop_companion_enable(win, settings.dual_screen)) {
+  if (!desktop_companion_apply(win, &settings, settings_store)) {
     settings.dual_screen = false;
     show_status("Could not open the second window");
   }
@@ -849,7 +849,7 @@ static bool poll_event(SDL_Event *ev) {
 #ifndef __ANDROID__
     if (desktop_companion_event(ev)) {
       if (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-        desktop_companion_enable(NULL, false);
+        desktop_companion_close();
         settings.dual_screen = false;
         settings_store();
       }
@@ -3068,7 +3068,7 @@ int main(int argc, char **argv) {
   if (!sync_wait(20000)) fprintf(stderr, "sync still running at exit\n");
   mods_shutdown();
 #ifndef __ANDROID__
-  desktop_companion_enable(NULL, false);
+  desktop_companion_close();
 #endif
   oracles_close_window(win, window_size);
   // Restart (after Portable changed, or on the AppImage an update replaced): the quit above saved

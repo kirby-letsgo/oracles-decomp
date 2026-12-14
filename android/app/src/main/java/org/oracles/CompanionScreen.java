@@ -2,6 +2,12 @@ package org.oracles;
 
 import android.widget.FrameLayout;
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.widget.Switch;
+import android.widget.SeekBar;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import java.util.Locale;
 import android.graphics.Typeface;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
@@ -17,14 +23,22 @@ final class CompanionScreen extends FrameLayout {
     interface SelectionListener { void selected(int tab); }
 
     private final SelectionListener listener;
-    private static final int INVENTORY = 0, MAP = 1, GUIDE = 2;
+    private static final int INVENTORY = 0, MAP = 1, GUIDE = 2, SETTINGS = 3;
+    private static final String[] TAB_NAMES = {"Inventory", "Map", "Guide"};
+    private static final String[] THEME_NAMES = {"Parchment", "Forest", "Black", "Custom"};
+    private static final int[] BACKGROUNDS = {0xfff1e6be, 0xff19261f, 0xff000000};
+    private final SharedPreferences preferences;
+    private final Button[] tabButtons = new Button[4];
+    private static final int CUSTOM = 3;
+    private int theme, visibleTabs, customColor;
+    private ScrollView settingsPage;
+    private final LinearLayout container;
     private int tab;
     private WalkthroughView guide;
     private ScrollView library;
-    private TextView libraryHint;
+    private TextView libraryHint, libraryTitle;
     private Button libraryBack;
     private int manualGuide;
-    private Button inventoryTab, mapTab, guideTab;
     private TextView page;
     private LinearLayout items, slots;
     private ScrollView scroll;
@@ -76,7 +90,7 @@ final class CompanionScreen extends FrameLayout {
                     mapSnapshot = changed;
                     renderMap();
                 }
-            } else {
+            } else if (tab == INVENTORY) {
                 int[] changed = inventory(snapshot == null ? -1 : snapshot[0]);
                 if (changed != null) {
                     snapshot = changed;
@@ -112,7 +126,12 @@ final class CompanionScreen extends FrameLayout {
 
     CompanionScreen(Context context, int tab, SelectionListener listener) {
         super(context);
-        this.tab = tab;
+        preferences = context.getSharedPreferences("companion", Context.MODE_PRIVATE);
+        visibleTabs = preferences.getInt("visibleTabs", 7) & 7;
+        theme = preferences.getInt("theme", 0);
+        customColor = preferences.getInt("customColor", 0xff283850) | 0xff000000;
+        if (theme < 0 || theme >= THEME_NAMES.length) theme = 0;
+        this.tab = tab == SETTINGS || tabVisible(tab) ? tab : firstTab();
         this.listener = listener;
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -122,13 +141,13 @@ final class CompanionScreen extends FrameLayout {
                     insets.getStableInsetRight(), insets.getStableInsetBottom());
             return insets;
         });
-        root.setBackgroundColor(0xfff1e6be);
+        container = root;
         LinearLayout tabs = new LinearLayout(context);
         tabs.setBackgroundColor(0xff233831);
         root.addView(tabs);
-        inventoryTab = addTab(tabs, "Inventory", INVENTORY);
-        mapTab = addTab(tabs, "Map", MAP);
-        guideTab = addTab(tabs, "Guide", GUIDE);
+        for (int i = 0; i < TAB_NAMES.length; i++) tabButtons[i] = addTab(tabs, TAB_NAMES[i], i);
+        tabButtons[SETTINGS] = addTab(tabs, "⚙", SETTINGS);
+        tabButtons[SETTINGS].setContentDescription("Second screen settings");
         page = new TextView(context);
         page.setGravity(Gravity.CENTER);
         page.setTextColor(0xff283c34);
@@ -153,7 +172,8 @@ final class CompanionScreen extends FrameLayout {
         libraryBack.setText("‹  Walkthrough library");
         libraryBack.setOnClickListener(v -> { manualGuide = 0; render(); });
         root.addView(libraryBack);
-        container = root;
+        settingsPage = new ScrollView(context);
+        root.addView(settingsPage, new LinearLayout.LayoutParams(-1, 0, 1));
         addView(root);
         render();
     }
@@ -174,12 +194,12 @@ final class CompanionScreen extends FrameLayout {
         content.setOrientation(LinearLayout.VERTICAL);
         int available = context.getResources().getDisplayMetrics().widthPixels - dp(32);
         outer.addView(content, new LinearLayout.LayoutParams(Math.min(dp(432), available), -2));
-        TextView title = new TextView(context);
-        title.setText("Walkthrough library");
-        title.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        title.setTextColor(0xffffedc4);
-        title.setTextSize(26);
-        content.addView(title);
+        libraryTitle = new TextView(context);
+        libraryTitle.setText("Walkthrough library");
+        libraryTitle.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        libraryTitle.setTextColor(0xffffedc4);
+        libraryTitle.setTextSize(26);
+        content.addView(libraryTitle);
         libraryHint = new TextView(context);
         libraryHint.setTextColor(0xffd0ddd1);
         libraryHint.setTextSize(15);
@@ -227,19 +247,31 @@ final class CompanionScreen extends FrameLayout {
         floorButtons.setVisibility(View.GONE);
         libraryBack.setVisibility(View.GONE);
         if (guide != null) guide.setVisibility(View.GONE);
-        library.setVisibility(View.VISIBLE);
+        if (tabVisible(GUIDE)) {
+            library.setVisibility(View.VISIBLE);
+        } else {
+            library.setVisibility(View.GONE);
+            page.setVisibility(View.VISIBLE);
+            page.setText(tab == MAP ? "Open a save to see your map." : "Open a save to see your items.");
+        }
     }
 
     private Button addTab(LinearLayout tabs, String label, int next) {
         Button button = new Button(getContext());
         button.setText(label);
+        button.setAllCaps(false);
+        button.setSingleLine();
+        button.setTextSize(next == SETTINGS ? 23 : 14);
+        button.setMinWidth(0);
+        button.setPadding(dp(2), 0, dp(2), 0);
         button.setMinHeight(Math.round(52 * getContext().getResources().getDisplayMetrics().density));
         button.setOnClickListener(v -> {
             tab = next;
             listener.selected(tab);
             render();
         });
-        tabs.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+        tabs.addView(button, next == SETTINGS ? new LinearLayout.LayoutParams(dp(48), -2)
+                : new LinearLayout.LayoutParams(0, -2, 1));
         return button;
     }
 
@@ -248,15 +280,29 @@ final class CompanionScreen extends FrameLayout {
         libraryBack.setVisibility(View.GONE);
         boolean map = tab == MAP;
         page.setTextSize(map ? 20 : 18);
-        styleTab(guideTab, tab == GUIDE);
-        styleTab(inventoryTab, tab == INVENTORY);
-        styleTab(mapTab, map);
+        container.setBackgroundColor(backgroundColor());
+        int text = textColor();
+        page.setTextColor(text);
+        library.setBackgroundColor(backgroundColor());
+        libraryTitle.setTextColor(text);
+        libraryHint.setTextColor(text);
+        if (guide != null) guide.setStatusColor(text);
+        for (int i = 0; i < tabButtons.length; i++) {
+            tabButtons[i].setVisibility(i == SETTINGS || tabVisible(i) ? View.VISIBLE : View.GONE);
+            styleTab(tabButtons[i], tab == i);
+        }
+        settingsPage.setVisibility(tab == SETTINGS ? View.VISIBLE : View.GONE);
         scroll.setVisibility(tab == INVENTORY ? View.VISIBLE : View.GONE);
         slots.setVisibility(tab == INVENTORY ? View.VISIBLE : View.GONE);
         mapImage.setVisibility(map ? View.VISIBLE : View.GONE);
         floorButtons.setVisibility(View.GONE);
         if (guide != null) guide.setVisibility(tab == GUIDE ? View.VISIBLE : View.GONE);
         page.setVisibility(View.VISIBLE);
+        if (tab == SETTINGS) {
+            page.setVisibility(View.GONE);
+            renderSettings();
+            return;
+        }
         if (tab == GUIDE) {
             renderGuide();
             return;
@@ -308,8 +354,8 @@ final class CompanionScreen extends FrameLayout {
             sprite.setBounds(0, 0, size, size);
             button.setCompoundDrawables(null, sprite, null, null);
             button.setSelected(id == selected);
-            button.setBackgroundColor(id == selected ? 0xffefd58c : 0xfff8efd4);
-            button.setTextColor(0xff25382d);
+            button.setBackgroundColor(id == selected ? 0xffefd58c : theme == 0 ? 0xfff8efd4 : 0xff304137);
+            button.setTextColor(id == selected || theme == 0 ? 0xff25382d : 0xfff5efda);
             button.setOnClickListener(v -> { selected = id; render(); });
             LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
             cell.setMargins(dp(2), dp(2), dp(2), dp(2));
@@ -354,7 +400,126 @@ final class CompanionScreen extends FrameLayout {
         }
     }
 
-    private LinearLayout container;
+    private boolean tabVisible(int id) {
+        return id >= INVENTORY && id <= GUIDE && (visibleTabs & (1 << id)) != 0;
+    }
+
+    private int firstTab() {
+        for (int i = INVENTORY; i <= GUIDE; i++) if (tabVisible(i)) return i;
+        return SETTINGS;
+    }
+
+    private int backgroundColor() { return theme == CUSTOM ? customColor : BACKGROUNDS[theme]; }
+
+    private int textColor() {
+        if (theme != CUSTOM) return theme == 0 ? 0xff25382d : 0xfff5efda;
+        return Color.luminance(customColor) > 0.179f ? Color.BLACK : Color.WHITE;
+    }
+
+    private String hexColor() { return String.format(Locale.ROOT, "#%06X", customColor & 0xffffff); }
+
+    private void addColorPicker(LinearLayout panel) {
+        LinearLayout picker = new LinearLayout(getContext());
+        picker.setOrientation(LinearLayout.VERTICAL);
+        picker.setPadding(dp(10), dp(4), dp(10), 0);
+        picker.setBackgroundColor(0xff233831);
+        panel.addView(picker);
+        TextView hex = new TextView(getContext());
+        hex.setTextColor(Color.WHITE);
+        hex.setTypeface(Typeface.MONOSPACE);
+        hex.setGravity(Gravity.END);
+        hex.setText(hexColor());
+        picker.addView(hex);
+        String[] channels = {"Red", "Green", "Blue"};
+        int[] tints = {0xffff9791, 0xff9dde9b, 0xff9abaff};
+        for (int i = 0; i < channels.length; i++) {
+            final int shift = 16 - i * 8;
+            LinearLayout row = new LinearLayout(getContext());
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            picker.addView(row);
+            TextView name = new TextView(getContext());
+            name.setText(channels[i]);
+            name.setTextColor(Color.WHITE);
+            row.addView(name, new LinearLayout.LayoutParams(dp(52), -2));
+            SeekBar slider = new SeekBar(getContext());
+            slider.setContentDescription(channels[i]);
+            slider.setMax(255);
+            slider.setProgress((customColor >>> shift) & 255);
+            ColorStateList tint = ColorStateList.valueOf(tints[i]);
+            slider.setThumbTintList(tint);
+            slider.setProgressTintList(tint);
+            row.addView(slider, new LinearLayout.LayoutParams(0, dp(48), 1));
+            slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                    if (!fromUser) return;
+                    customColor = (customColor & ~(255 << shift)) | (value << shift);
+                    hex.setText(hexColor());
+                    container.setBackgroundColor(customColor);
+                    int ink = textColor();
+                    for (int j = 0; j < panel.getChildCount(); j++) {
+                        View child = panel.getChildAt(j);
+                        if (child instanceof TextView) ((TextView)child).setTextColor(ink);
+                    }
+                    preferences.edit().putInt("customColor", customColor).apply();
+                }
+                @Override public void onStartTrackingTouch(SeekBar bar) {}
+                @Override public void onStopTrackingTouch(SeekBar bar) {}
+            });
+        }
+    }
+
+    private void section(LinearLayout panel, String name) {
+        TextView heading = new TextView(getContext());
+        heading.setText(name);
+        heading.setTextSize(18);
+        heading.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        heading.setTextColor(textColor());
+        heading.setPadding(0, dp(10), 0, dp(4));
+        panel.addView(heading);
+    }
+
+    private void renderSettings() {
+        settingsPage.removeAllViews();
+        LinearLayout panel = new LinearLayout(getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), 0, dp(12), dp(12));
+        settingsPage.addView(panel);
+        section(panel, "Background");
+        LinearLayout colors = new LinearLayout(getContext());
+        panel.addView(colors);
+        for (int i = 0; i < THEME_NAMES.length; i++) {
+            final int choice = i;
+            Button button = new Button(getContext());
+            button.setAllCaps(false);
+            button.setPadding(dp(2), 0, dp(2), 0);
+            button.setText(THEME_NAMES[i]);
+            styleTab(button, i == theme);
+            button.setOnClickListener(v -> {
+                theme = choice;
+                preferences.edit().putInt("theme", theme).apply();
+                render();
+            });
+            colors.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1));
+        }
+        if (theme == CUSTOM) addColorPicker(panel);
+        section(panel, "Visible tabs");
+        for (int i = INVENTORY; i <= GUIDE; i++) {
+            final int id = i, bit = 1 << i;
+            Switch toggle = new Switch(getContext());
+            toggle.setText(i == GUIDE ? "Walkthrough" : TAB_NAMES[i]);
+            toggle.setTextSize(16);
+            toggle.setTextColor(textColor());
+            toggle.setChecked(tabVisible(i));
+            toggle.setMinHeight(dp(48));
+            toggle.setOnCheckedChangeListener((v, on) -> {
+                visibleTabs = on ? visibleTabs | bit : visibleTabs & ~bit;
+                preferences.edit().putInt("visibleTabs", visibleTabs).apply();
+                tabButtons[id].setVisibility(on ? View.VISIBLE : View.GONE);
+            });
+            panel.addView(toggle);
+        }
+    }
+
 
     private void renderGuide() {
         currentGuideGame = guideGame();
@@ -366,6 +531,7 @@ final class CompanionScreen extends FrameLayout {
         }
         if (guide == null) {
             guide = new WalkthroughView(getContext());
+            guide.setStatusColor(textColor());
             container.addView(guide, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         page.setVisibility(View.GONE);
