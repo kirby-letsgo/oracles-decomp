@@ -261,8 +261,13 @@ static void settings_menu_changes_values(void) {
   settings_press(&m, &s, UI_LEFT, &row);
   ASSERT_EQ(s.filter, FILTERS - 1);                     // wraps backwards, to whichever is last
   settings_press(&m, &s, UI_DOWN, &row);
+  ASSERT_EQ(m.sel, SET_DUAL_SCREEN);
+  settings_press(&m, &s, UI_ACCEPT, &row);
+  ASSERT(s.dual_screen);
+  settings_press(&m, &s, UI_DOWN, &row);
   settings_press(&m, &s, UI_RIGHT, &row);
   ASSERT(s.fill);
+  settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_UP, &row);
   settings_press(&m, &s, UI_UP, &row);

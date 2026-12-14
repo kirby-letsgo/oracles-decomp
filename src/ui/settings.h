@@ -33,7 +33,7 @@ typedef struct {
   bool d1_randomizer;           // bundled fixed-seed Seasons preview; off by default
   bool essence_tracker;         // bundled official mod; applied when a game starts
   bool swap_screens;
-  bool dual_screen;             // Android companion display
+  bool dual_screen;             // Companion display on Android, companion window on desktop
   bool haptics;                 // a tick when a finger presses a control or taps a menu (Android)
   PadStyle pad_style;           // the names on screen for a controller: Auto follows the pad's type
   Bindings bindings;

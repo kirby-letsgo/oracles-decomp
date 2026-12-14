@@ -39,8 +39,8 @@
 #include "sync/http.h"
 #include "sync/update.h"
 
-#ifdef __ANDROID__
 #include "platform/companion.h"
+#ifdef __ANDROID__
 #include <jni.h>
 
 JNIEXPORT void JNICALL Java_org_oracles_OraclesActivity_controllerBack(JNIEnv *env, jclass cls, jboolean down) {
@@ -53,6 +53,7 @@ JNIEXPORT void JNICALL Java_org_oracles_OraclesActivity_controllerBack(JNIEnv *e
 
 #define ON_PHONE true           // the settings show Vibration and leave out Fullscreen
 #else
+#include "platform/desktop_companion.h"
 #define ON_PHONE false
 #endif
 // what the update notice downloads: this system's file in the release
@@ -703,9 +704,15 @@ static void portable_switched(void) {
   toast_action = "Restart";
 }
 
-static void apply_game_settings(void) {
+static void apply_game_settings(SDL_Window *win) {
 #ifdef __ANDROID__
+  (void)win;
   companion_set_displays(settings.dual_screen, settings.swap_screens);
+#else
+  if (!desktop_companion_enable(win, settings.dual_screen)) {
+    settings.dual_screen = false;
+    show_status("Could not open the second window");
+  }
 #endif
   features.mute_low_health_beep = !settings.low_health_beep;
   features.fast_text = settings.fast_text;
@@ -837,7 +844,21 @@ static void touch_event(const SDL_Event *ev) {
 
 // Every loop polls through here, so the touch state sees each event once.
 static bool poll_event(SDL_Event *ev) {
-  if (!SDL_PollEvent(ev)) return false;
+  for (;;) {
+    if (!SDL_PollEvent(ev)) return false;
+#ifndef __ANDROID__
+    if (desktop_companion_event(ev)) {
+      if (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+        desktop_companion_enable(NULL, false);
+        settings.dual_screen = false;
+        settings_store();
+      }
+      continue;
+    }
+    if (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) ev->type = SDL_EVENT_QUIT;
+#endif
+    break;
+  }
   bool finger = ev->type >= SDL_EVENT_FINGER_DOWN && ev->type <= SDL_EVENT_FINGER_CANCELED;
   if ((!finger || direct_touch(ev->tfinger.touchID)) && gui_event(ev, touch_mouse) && touch_on) {
     menu_finger = ev->tfinger.fingerID;
@@ -1699,7 +1720,7 @@ static bool run_settings_page(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
       if (settings.fullscreen != was_full) apply_window_settings(win);
       if (settings.widescreen != was_wide) fit_window_to_picture(win);
       if (audio) SDL_SetAudioStreamGain(audio, volume_gain(false));
-      apply_game_settings();
+      apply_game_settings(win);
       settings_store();
     }
     settings_ui.back = false;
@@ -1741,7 +1762,7 @@ static void settings_reload(SDL_Window *win) {
   error_log_refresh();
   settings.portable = portable_marked();
   apply_window_settings(win);
-  apply_game_settings();
+  apply_game_settings(win);
 }
 
 // One frame of the wait over what is on screen, before a call that blocks (it stays up through it).
@@ -2211,7 +2232,7 @@ static bool run_home(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const
         if (sa == MENU_PICK && row == SET_ERROR_LOG) copy_error_log();
         if (settings.fullscreen != was_full) apply_window_settings(win);
         if (settings.widescreen != was_wide) fit_window_to_picture(win);
-        apply_game_settings();
+        apply_game_settings(win);
         settings_store();
       }
       if (r.action >= LAUNCH_IMPORT && r.action <= LAUNCH_RESTORE_STATE) {
@@ -2632,12 +2653,10 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
   playing = gs->game;
 
   for (bool running = end != GAME_FAILED; running && !gb->hung;) {
-#ifdef __ANDROID__
     uint8_t companion_glyphs[HUD_SLOTS];
     hud_glyphs(companion_glyphs, NULL);
     if (companion_update(gb, !ages, mode == MODE_PLAY && boot.phase == BOOT_OFF, companion_glyphs))
       item_buttons_store(dir);
-#endif
     test_keys();
     SyncResult synced;
     if (sync_poll(&synced)) {
@@ -2877,9 +2896,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
     if (frames % 600 == 0) save_sram(gb, sav);
     if (gs->max_frames && frames >= gs->max_frames) running = false;
   }
-#ifdef __ANDROID__
   companion_clear();
-#endif
   if (gb->hung) {
     write_crash_log(gb, dir, gs->game, ages, frames);
     end = GAME_STOPPED;
@@ -3050,6 +3067,9 @@ int main(int argc, char **argv) {
   }
   if (!sync_wait(20000)) fprintf(stderr, "sync still running at exit\n");
   mods_shutdown();
+#ifndef __ANDROID__
+  desktop_companion_enable(NULL, false);
+#endif
   oracles_close_window(win, window_size);
   // Restart (after Portable changed, or on the AppImage an update replaced): the quit above saved
   // everything; the new run opens the other folder, or is the new version

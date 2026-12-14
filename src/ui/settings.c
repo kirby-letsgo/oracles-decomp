@@ -106,7 +106,7 @@ bool settings_row_shown(const SettingsMenu *m, const Settings *s, SettingsRow r)
   if (r == SET_EXTRA_ITEM_HUD) return s->holdable_items == 6;
   if (r == SET_MODS) return false; // Deferred until the mods release.
   if (r == SET_SWAP_SCREENS) return m->phone && s->dual_screen;
-  if (r == SET_HAPTICS || r == SET_DUAL_SCREEN) return m->phone;
+  if (r == SET_HAPTICS) return m->phone;
   if (r == SET_FULLSCREEN || r == SET_PORTABLE) return !m->phone;
   return true;
 }
