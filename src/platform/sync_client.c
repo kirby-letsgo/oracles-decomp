@@ -338,7 +338,8 @@ bool sync_create_account(const char *url, char code[17], char *error, size_t siz
   char full[400];
   snprintf(full, sizeof full, "%s/accounts", url);
   HttpResponse res;
-  bool ok = http_request("POST", full, NULL, NULL, 0, &res) && res.status == 201;
+  static const uint8_t body[] = "{}";
+  bool ok = http_request("POST", full, "Content-Type: application/json", body, sizeof body - 1, &res) && res.status == 201;
   const char *q = ok && res.body ? strstr((const char *)res.body, "\"code\":\"") : NULL;
   char raw[32] = "";
   if (q) sscanf(q + 8, "%31[0-9-]", raw);

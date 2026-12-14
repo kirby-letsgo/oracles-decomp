@@ -303,12 +303,12 @@ static void stick_event(const SDL_Event *ev) {
   }
 }
 
-static char picked[1200];
-static int pick_state;
+static char *picked;
+static SDL_AtomicInt pick_state;
 static void SDLCALL on_pick(void *userdata, const char *const *files, int filter) {
   (void)userdata; (void)filter;
-  if (files && files[0]) { snprintf(picked, sizeof picked, "%s", files[0]); pick_state = 1; }
-  else pick_state = -1;
+  if (files && files[0]) picked = SDL_strdup(files[0]);
+  SDL_SetAtomicInt(&pick_state, picked ? 1 : files && !files[0] ? -1 : -2);
 }
 
 static void load_sram(GB *gb, const char *path) {
@@ -375,18 +375,32 @@ static void save_sram(GB *gb, const char *path) {
 static bool poll_event(SDL_Event *ev);
 static void show_status(const char *msg);
 
+// SDL runs the callback on a platform-dependent thread. The atomic flag publishes the path.
+static const char *pick_file(SDL_Window *win, const SDL_DialogFileFilter *filter, const char *save_as) {
+  SDL_free(picked);
+  picked = NULL;
+  SDL_SetAtomicInt(&pick_state, 0);
+#ifdef __ANDROID__
+  if (save_as) SDL_SetHint("ORACLES_EXPORT_NAME", save_as);
+  filter = NULL; // document providers commonly have no MIME mapping for .sav or .gbc
+#endif
+  if (save_as) SDL_ShowSaveFileDialog(on_pick, NULL, win, filter, filter ? 1 : 0, save_as);
+  else SDL_ShowOpenFileDialog(on_pick, NULL, win, filter, filter ? 1 : 0, NULL, false);
+  while (!SDL_GetAtomicInt(&pick_state)) {
+    SDL_Event ev;
+    while (poll_event(&ev)) {
+      if (ev.type == SDL_EVENT_QUIT) { SDL_PushEvent(&ev); return NULL; }
+    }
+    SDL_Delay(10);
+  }
+  if (SDL_GetAtomicInt(&pick_state) == -2) show_status("Couldn't open the file picker");
+  return picked;
+}
+
 // .7z is offered so picking one explains itself rather than being greyed out with no reason.
 static bool pick_rom(char *game_out, const char *cache) {
-  static const SDL_DialogFileFilter filters[] = {{"ROM or archive", "gbc;gb;zip;gz;7z"}};
-  pick_state = 0;
-#ifdef __ANDROID__
-  (void)filters;
-  SDL_ShowOpenFileDialog(on_pick, NULL, NULL, NULL, 0, NULL, false);
-#else
-  SDL_ShowOpenFileDialog(on_pick, NULL, NULL, filters, 1, NULL, false);
-#endif
-  while (!pick_state) { SDL_Event ev; while (poll_event(&ev)) if (ev.type == SDL_EVENT_QUIT) return false; SDL_Delay(10); }
-  if (pick_state < 0) return false;                 // the player cancelled the dialog
+  static const SDL_DialogFileFilter filter = {"ROM or archive", "gbc;gb;zip;gz;7z"};
+  if (!pick_file(NULL, &filter, NULL)) return false;
   char err[40] = {0};
   if (extract(picked, cache, game_out, err, sizeof err)) return true;
   show_status(*err ? err : "Can't add that ROM");
@@ -691,7 +705,7 @@ static void portable_switched(void) {
 
 static void apply_game_settings(void) {
 #ifdef __ANDROID__
-  companion_set_enabled(settings.dual_screen);
+  companion_set_displays(settings.dual_screen, settings.swap_screens);
 #endif
   features.fast_text = settings.fast_text;
   features.quick_swap = settings.quick_swap;
@@ -1215,9 +1229,15 @@ static void launcher_load(Launcher *l, const char *cache) {
     uint8_t *sram = oracles_read_file(path, &n);
     ui_read_files(sram, sram ? n : 0, g == UI_GAME_AGES, lg->files);
     free(sram);
+    snprintf(path, sizeof path, "%s%s/sram.before-import.sav", cache, id);
+    lg->has_import_backup = file_exists(path);
     char dir[1100];
     snprintf(dir, sizeof dir, "%s%s", cache, id);
     migrate_state(dir);
+    for (int i = 0; i < UI_SLOTS; i++) {
+      slot_path(path, sizeof path, dir, i, ".before-import");
+      if (file_exists(path)) lg->has_state_backup = true;
+    }
     slot_path(path, sizeof path, dir, SLOT_AUTO, "");
     lg->has_resume = file_exists(path);
     snprintf(path, sizeof path, "%s%s/rom.bin", cache, id);
@@ -1956,6 +1976,191 @@ static void home_layer(const GuiFrame *f) {
   home_ui.button = gui_home(home_ui.home, &gui_t, f, home_ui.settings, &settings, settings.sync_label, &home_ui.tap);
 }
 
+// Both cartridges have 8 KiB of battery RAM. Read one extra byte so a state, oversized
+// file or short read is rejected even when a document provider cannot report its size.
+#define SAVE_BYTES 0x2000
+static bool read_image(const char *path, void *data, size_t size) {
+  SDL_IOStream *io = SDL_IOFromFile(path, "rb");
+  if (!io) return false;
+  uint8_t extra;
+  bool ok = SDL_ReadIO(io, data, size) == size && SDL_ReadIO(io, &extra, 1) == 0 &&
+            SDL_GetIOStatus(io) == SDL_IO_STATUS_EOF;
+  return SDL_CloseIO(io) && ok;
+}
+
+static bool write_image(const char *path, const void *data, size_t size) {
+  SDL_IOStream *io = SDL_IOFromFile(path, "wb");
+  if (!io) return false;
+  bool ok = SDL_WriteIO(io, data, size) == size && SDL_FlushIO(io);
+  return SDL_CloseIO(io) && ok;
+}
+
+// Finish the new image alongside the destination before replacing the previous file.
+static bool replace_image(const char *path, const void *data, size_t size) {
+  char tmp[1400];
+  snprintf(tmp, sizeof tmp, "%s.tmp", path);
+  if (write_image(tmp, data, size) && SDL_RenamePath(tmp, path)) return true;
+  SDL_RemovePath(tmp);
+  return false;
+}
+
+static bool confirm_import(SDL_Window *win, const char *title, const char *text, const char *accept) {
+  SDL_MessageBoxButtonData buttons[] = {
+    {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Cancel"}, {0, 1, accept}
+  };
+  SDL_MessageBoxData box = {.window = win, .title = title, .message = text, .numbuttons = 2, .buttons = buttons};
+  int selected;
+  return SDL_ShowMessageBox(&box, &selected) && selected == 1;
+}
+
+static bool confirm_save_import(SDL_Window *win, bool ages, bool restore) {
+  char text[230];
+  snprintf(text, sizeof text, "%s all three in-game save slots for Oracle of %s? %s",
+           restore ? "Restore" : "Replace", ages ? "Ages" : "Seasons",
+           restore ? "This brings back the save from before your last import." :
+                     "If you already have a save, you can restore it from this menu.");
+  return confirm_import(win, restore ? "Restore previous save" : "Import save", text, restore ? "Restore" : "Import");
+}
+
+static void transfer_save(SDL_Window *win, const char *cache, const char *game, LaunchAction action) {
+  static const SDL_DialogFileFilter filter = {"Game Boy Color save", "sav"};
+  bool ages = is_ages(game), restore = action == LAUNCH_RESTORE;
+  char path[1300], backup[1300], name[64];
+  snprintf(path, sizeof path, "%s%s/sram.sav", cache, game);
+  snprintf(backup, sizeof backup, "%s%s/sram.before-import.sav", cache, game);
+  uint8_t data[SAVE_BYTES], previous[SAVE_BYTES];
+  UiFileInfo slots[UI_FILES];
+  if (action == LAUNCH_EXPORT) {
+    if (!read_image(path, data, sizeof data) || !ui_read_files(data, sizeof data, ages, slots)) {
+      show_status("No saved game to export"); return;
+    }
+    snprintf(name, sizeof name, "Oracle of %s%s.sav", ages ? "Ages" : "Seasons", strstr(game, "-eu") ? " (Europe)" : "");
+    const char *dest = pick_file(win, &filter, name);
+    if (dest) show_status(write_image(dest, data, sizeof data) ? "Save exported" : "Couldn't write the export");
+    return;
+  }
+  const char *source = restore ? backup : pick_file(win, &filter, NULL);
+  if (!source) return;
+  if (!read_image(source, data, sizeof data)) { show_status("Couldn't read an 8 KiB save"); return; }
+  if (!restore && !ui_read_files(data, sizeof data, ages, slots)) {
+    show_status(ages ? "No valid Ages save slots" : "No valid Seasons save slots"); return;
+  }
+  bool exists = file_exists(path);
+  if (exists && !read_image(path, previous, sizeof previous)) { show_status("Couldn't read the current save"); return; }
+  if (exists && !memcmp(data, previous, sizeof data)) { show_status("This save is already installed"); return; }
+  if (!confirm_save_import(win, ages, restore)) return;
+  if (!restore && exists && !replace_image(backup, previous, sizeof previous)) { show_status("Couldn't back up the current save"); return; }
+  if (!replace_image(path, data, sizeof data)) { show_status("Couldn't replace the current save"); return; }
+  show_status(restore ? "Previous save restored" : "Save imported");
+}
+
+// A transfer identifies the ROM variant and includes the slot preview. The digest covers
+// everything before it; trailing C struct padding is never part of the file format.
+typedef struct {
+  char magic[8], game[16];
+  BootState state;
+  uint8_t thumb[UI_H * UI_W * 3], digest[20];
+} StateTransfer;
+#define TRANSFER_BYTES (offsetof(StateTransfer, digest) + 20)
+
+static bool pack_slot(StateTransfer *t, const char *dir, const char *game, int slot) {
+  char path[1300];
+  slot_path(path, sizeof path, dir, slot, "");
+  if (!read_image(path, &t->state, sizeof t->state) || !oracles_state_header_valid(&t->state.header)) return false;
+  memcpy(t->magic, "ORCLXFR1", sizeof t->magic);
+  SDL_zeroa(t->game);
+  SDL_strlcpy(t->game, game, sizeof t->game);
+  oracles_detach_state(&t->state.gb);
+  slot_path(path, sizeof path, dir, slot, ".thumb");
+  if (!read_image(path, t->thumb, sizeof t->thumb)) framebuffer_to_rgb(t->state.gb.framebuffer, t->thumb);
+  sha1((const uint8_t *)t, offsetof(StateTransfer, digest), t->digest);
+  return true;
+}
+
+static const char *read_state_transfer(StateTransfer *t, const char *path, const char *game) {
+  if (!read_image(path, t, TRANSFER_BYTES) || memcmp(t->magic, "ORCLXFR1", 8) ||
+      !oracles_state_header_valid(&t->state.header)) return "Incompatible save state";
+  uint8_t digest[20];
+  sha1((const uint8_t *)t, offsetof(StateTransfer, digest), digest);
+  if (memcmp(digest, t->digest, sizeof digest)) return "Damaged save state";
+  if (strncmp(t->game, game, sizeof t->game)) return "State is for another game or region";
+  if (t->state.gb.eram_size != SAVE_BYTES) return "Invalid cartridge RAM size";
+  return NULL;
+}
+
+static bool backup_state(const char *dir, const char *game, int slot, const char *backup) {
+  StateTransfer *old = malloc(sizeof *old);
+  bool ok = old && pack_slot(old, dir, game, slot) && replace_image(backup, old, TRANSFER_BYTES);
+  free(old);
+  return ok;
+}
+
+static const char *transfer_slot(SDL_Window *win, const char *dir, const char *game, int slot,
+                                 SlotMode mode, StateTransfer *t) {
+  static const SDL_DialogFileFilter filter = {"Oracles save state", "orstate"};
+  char path[1300], backup[1300], name[96];
+  slot_path(path, sizeof path, dir, slot, "");
+  slot_path(backup, sizeof backup, dir, slot, ".before-import");
+  if (mode == SLOT_EXPORT) {
+    if (!pack_slot(t, dir, game, slot)) return "Couldn't read this save state";
+    char label[16] = "Resume";
+    if (slot != SLOT_AUTO) snprintf(label, sizeof label, "Slot %d", slot + 1);
+    snprintf(name, sizeof name, "Oracle of %s%s - %s.orstate", is_ages(game) ? "Ages" : "Seasons",
+             strstr(game, "-eu") ? " (Europe)" : "", label);
+    const char *dest = pick_file(win, &filter, name);
+    if (!dest) return NULL;
+    return write_image(dest, t, TRANSFER_BYTES) ? "Save state exported" : "Couldn't write the export";
+  }
+  bool restore = mode == SLOT_RESTORE;
+  const char *source = restore ? backup : pick_file(win, &filter, NULL);
+  if (!source) return NULL;
+  const char *error = read_state_transfer(t, source, game);
+  if (error) return error;
+  if (file_exists(path)) {
+    char message[180];
+    snprintf(message, sizeof message, "Replace the state in slot %d? %s", slot + 1,
+             restore ? "This brings back the state from before your last import." :
+                       "You can restore its previous state from the Save files menu.");
+    if (!confirm_import(win, restore ? "Restore previous state" : "Import save state", message, restore ? "Restore" : "Import")) return NULL;
+    if (!restore && !backup_state(dir, game, slot, backup)) return "Couldn't back up the current state";
+  }
+  if (!replace_image(path, &t->state, sizeof t->state)) return "Couldn't replace the save state";
+  slot_path(path, sizeof path, dir, slot, ".thumb");
+  if (!replace_image(path, t->thumb, sizeof t->thumb)) {
+    SDL_RemovePath(path);
+    return "State saved without its preview";
+  }
+  return restore ? "Previous state restored" : "Save state imported";
+}
+
+static bool transfer_state(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const char *cache,
+                           const char *game, SlotMode mode, const uint8_t *rgb) {
+  static SlotsMenu menu;
+  char dir[1100], path[1300];
+  snprintf(dir, sizeof dir, "%s%s", cache, game);
+  StateTransfer *t = malloc(sizeof *t);
+  if (!t) { show_status("Out of memory"); return true; }
+  slots_scan(&menu, dir);
+  if (mode == SLOT_EXPORT) slot_read(&menu.slots[SLOT_AUTO], dir, SLOT_AUTO);
+  if (mode == SLOT_RESTORE) {
+    for (int i = 0; i < UI_SLOTS; i++) {
+      UiSlot *slot = &menu.slots[i];
+      slot_path(path, sizeof path, dir, i, ".before-import");
+      SDL_PathInfo info;
+      slot->used = SDL_GetPathInfo(path, &info) && !read_state_transfer(t, path, game);
+      if (slot->used) { slot->time = info.modify_time; memcpy(slot->thumb, t->thumb, sizeof slot->thumb); }
+    }
+  }
+  slots_open(&menu, mode);
+  int slot = pick_slot(win, ren, tex, &menu, rgb);
+  if (slot >= 0) {
+    const char *message = transfer_slot(win, dir, game, slot, mode, t);
+    if (message) show_status(message);
+  }
+  free(t);
+  return slot != -2;
+}
+
 // Runs the main menu until a game is chosen (true) or the player quits (false).
 static bool run_home(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const char *cache, char *game_out, int *file_out, bool *file_used, int *slot_out) {
   static Home h;
@@ -2006,6 +2211,21 @@ static bool run_home(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const
         if (settings.widescreen != was_wide) fit_window_to_picture(win);
         apply_game_settings();
         settings_store();
+      }
+      if (r.action >= LAUNCH_IMPORT && r.action <= LAUNCH_RESTORE_STATE) {
+        // A background download may be replacing the same file. Finish it before the transfer.
+        bool quit = false;
+        if (sync_busy()) waiting = "Finishing sync";
+        while (sync_busy() && !quit) wait_tick(ren, tex, rgb, &quit);
+        waiting = NULL;
+        if (quit || (sync_poll(&synced) && !sync_finished(win, ren, tex, &synced))) return false;
+        const char *game = rom_id(cache, r.game == UI_GAME_AGES);
+        if (r.action <= LAUNCH_RESTORE) transfer_save(win, cache, game, r.action);
+        else {
+          SlotMode mode = r.action == LAUNCH_IMPORT_STATE ? SLOT_IMPORT : r.action == LAUNCH_EXPORT_STATE ? SLOT_EXPORT : SLOT_RESTORE;
+          if (!transfer_state(win, ren, tex, cache, game, mode, rgb)) return false;
+        }
+        home_scan(&h, cache);
       }
       if (r.action == LAUNCH_ADD_ROM) {
         char game[16];
@@ -2385,7 +2605,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
           if (audio) SDL_ResumeAudioStreamDevice(audio);
         } else if (a == MENU_PICK && (item == PAUSE_SAVE || item == PAUSE_LOAD)) {
           slots_scan(&slots, dir);
-          slots_open(&slots, item == PAUSE_SAVE);
+          slots_open(&slots, item == PAUSE_SAVE ? SLOT_SAVE : SLOT_LOAD);
           int slot = pick_slot(win, ren, tex, &slots, paused_rgb);
           if (slot == -2) { end = GAME_QUIT; running = false; if (parked) slot_save(gb, dir, SLOT_AUTO, paused_rgb); }
           else if (slot >= 0 && item == PAUSE_SAVE) {

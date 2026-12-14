@@ -17,7 +17,7 @@ void gui_when(int64_t time, int64_t now, char *out, size_t size) {
 
 static int newest(const SlotsMenu *m) {
   int best = -1;
-  for (int i = 0; i < UI_SLOTS; i++)
+  for (int i = 0; i < slots_count(m); i++)
     if (m->slots[i].used && (best < 0 || m->slots[i].time > m->slots[best].time)) best = i;
   return best;
 }
@@ -28,21 +28,24 @@ int gui_slots(SlotsMenu *m, const GuiTheme *t, const GuiFrame *f, uint32_t stamp
   int64_t now = now_time();
   keep_visible(CLAY_ID("SlotList"), CLAY_IDI("Slot", m->sel));
   PAGE(t, f) {
-    if (header(t, m->save ? "Save state" : "Load state", NULL)) tapped = GUI_BACK;
+    static const char *const titles[] = {"Load state", "Save state", "Import into slot", "Export from slot", "Restore previous state"};
+    if (header(t, titles[m->mode], NULL)) tapped = GUI_BACK;
     LIST("SlotList") {
-      for (int i = 0; i < UI_SLOTS; i++) {
+      for (int i = 0; i < slots_count(m); i++) {
         const UiSlot *sl = &m->slots[i];
         Clay_ElementId id = CLAY_IDI("Slot", i);
-        bool on = m->save || sl->used;
+        bool on = slot_enabled(m, i);
         if (pick(id, on, &m->sel, i)) tapped = i;
         bool sel = m->sel == i;
         TALL_ROW(t, id, sel) {
-          state_info(t, sl->used ? gui_image(i, &sl->thumb[0][0][0], UI_W, UI_H, stamp) : NULL, THUMB_W, gui_str("Slot %d", i + 1), i == latest,
+          // Image keys 4 and 5 are used by sync, and 6 through 10 by the launcher.
+          int image_key = i == UI_SLOTS ? 11 : i;
+          state_info(t, sl->used ? gui_image(image_key, &sl->thumb[0][0][0], UI_W, UI_H, stamp) : NULL, THUMB_W, i == UI_SLOTS ? CLAY_STRING("Resume") : gui_str("Slot %d", i + 1), i == latest,
                      sl->used ? when_str(sl->time, now) : CLAY_STRING("Empty"), sel, on);
         }
       }
     }
-    hint_line(t, f, m->save ? hint_of(f, "save", "back") : hint_of(f, "load", "back"));
+    hint_line(t, f, hint_of(f, "select", "back"));
   }
   return tapped;
 }

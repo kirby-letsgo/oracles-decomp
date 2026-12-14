@@ -33,6 +33,16 @@ static void files_page(Home *h, const GuiTheme *t, int *button) {
       }
     }
   }
+  section(t, "Transfer saves");
+  static const char *const labels[] = {"Import save...", "Export save...", "Restore previous save...",
+                                      "Import save state...", "Export save state...", "Restore previous state..."};
+  for (int row = FILE_IMPORT; row < FILE_ROWS; row++) {
+    bool enabled = home_file_enabled(h, row);
+    if ((row == FILE_RESTORE || row == FILE_RESTORE_STATE) && !enabled) continue;
+    if (row == FILE_IMPORT_STATE) section(t, "Transfer save states");
+    if (list_row(t, (Row){.id = CLAY_IDI("File", row), .label = gui_str("%s", labels[row - FILE_IMPORT]),
+                          .enabled = enabled}, &h->file, row)) *button = UI_ACCEPT;
+  }
 }
 
 static const char *section_before(int r) {

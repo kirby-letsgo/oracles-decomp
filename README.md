@@ -16,6 +16,7 @@ Play **Oracle of Ages** and **Oracle of Seasons** natively on macOS, Windows, Li
 
 - **Widescreen (16:10 and 16:9)** — see the rooms around you, not just the one you're in
 - **Save states** — 4 slots with thumbnails, plus a Resume state from wherever you last quit
+- **Offline save transfers** — open either game’s **Save files** menu to import or export all three in-game slots as one `.sav` file, or transfer an individual save state and its preview as an `.orstate` file. Save states require the same game and ROM region
 - **Save sync** — your saves and states follow you between desktop and phone, no passwords
 - **Remappable controls** — every button, for keyboard and gamepad
 - **Fast-forward** — hold Tab, or the right trigger; 3x by default, 2x to 8x in Settings
@@ -24,7 +25,7 @@ Play **Oracle of Ages** and **Oracle of Seasons** natively on macOS, Windows, Li
 - **Quick swap and up to 6 item slots** — optional, off by default
 - **Mods** — Lua folder mods; see [MODDING.md](MODDING.md). The in-app Mods screen is
   hidden until the upcoming mods release.
-- **Android dual-screen support** — use the second screen for touch inventory, maps and walkthroughs in builds made after v1.0.10.
+- **Android dual-screen support** — use the second screen for touch inventory, maps and walkthroughs. Turn on **Settings → Dual screen** to reveal **Swap screens** and choose which display shows the game.
 
 ## Player guides
 

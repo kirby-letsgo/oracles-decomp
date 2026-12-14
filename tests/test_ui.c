@@ -81,6 +81,20 @@ static void home_leads_with_resume_and_slots(void) {
   r = home_press(&h, UI_ACCEPT);
   ASSERT_EQ(r.action, LAUNCH_PLAY);
   ASSERT_EQ(r.file, 1);
+  home_press(&h, UI_DOWN);
+  home_press(&h, UI_DOWN);
+  ASSERT_EQ(home_press(&h, UI_ACCEPT).action, LAUNCH_IMPORT);
+  home_press(&h, UI_DOWN);
+  ASSERT_EQ(home_press(&h, UI_ACCEPT).action, LAUNCH_IMPORT_STATE);
+  home_press(&h, UI_DOWN);
+  ASSERT_EQ(home_press(&h, UI_ACCEPT).action, LAUNCH_EXPORT_STATE);
+  home_press(&h, UI_UP);
+  h.l.games[h.l.game].files[1].valid = true;
+  home_press(&h, UI_UP);
+  ASSERT_EQ(home_press(&h, UI_ACCEPT).action, LAUNCH_EXPORT);
+  h.l.games[h.l.game].has_import_backup = true;
+  home_press(&h, UI_DOWN);
+  ASSERT_EQ(home_press(&h, UI_ACCEPT).action, LAUNCH_RESTORE);
   ASSERT_EQ(home_press(&h, UI_BACK).action, LAUNCH_NONE);     // leaves the files page, not the menu
   ASSERT(!h.files_page);
   home_press(&h, UI_DOWN);
@@ -134,17 +148,24 @@ static void slots_load_only_used_slots(void) {
   static SlotsMenu m;
   memset(&m, 0, sizeof m);
   m.slots[2].used = true;
-  slots_open(&m, false);
+  slots_open(&m, SLOT_LOAD);
   ASSERT_EQ(m.sel, 2);
   int slot = -1;
   slots_press(&m, UI_DOWN, &slot);
   ASSERT_EQ(m.sel, 2);                                  // no other used slot to move to
   ASSERT_EQ(slots_press(&m, UI_ACCEPT, &slot), MENU_PICK);
   ASSERT_EQ(slot, 2);
-  slots_open(&m, true);
+  slots_open(&m, SLOT_SAVE);
   ASSERT_EQ(m.sel, 0);
   slots_press(&m, UI_UP, &slot);
   ASSERT_EQ(m.sel, 3);                                  // saving: every slot, wrapping
+  m.slots[UI_SLOTS].used = true;
+  slots_open(&m, SLOT_EXPORT);
+  slots_press(&m, UI_UP, &slot);
+  ASSERT_EQ(m.sel, UI_SLOTS);                            // Resume can be exported
+  slots_open(&m, SLOT_IMPORT);
+  slots_press(&m, UI_UP, &slot);
+  ASSERT_EQ(m.sel, UI_SLOTS - 1);                        // imports target manual slots
 }
 
 static void themes_come_from_the_title_palettes(void) {
@@ -329,6 +350,7 @@ static void settings_rows_follow_the_device(void) {
   settings_default(&s);
   settings_menu_open(&m, false);
   ASSERT(!settings_row_shown(&m, &s, SET_HAPTICS));
+  ASSERT(!settings_row_shown(&m, &s, SET_SWAP_SCREENS));
   m.sel = SET_HOLDABLE_ITEMS;
   settings_press(&m, &s, UI_DOWN, &row);
   ASSERT_EQ(m.sel, SET_CONTROLS);
@@ -337,6 +359,14 @@ static void settings_rows_follow_the_device(void) {
   ASSERT(settings_row_shown(&m, &s, SET_PORTABLE));
   settings_menu_open(&m, true);                         // a phone: Vibration, and no Fullscreen
   ASSERT(settings_row_shown(&m, &s, SET_HAPTICS));
+  ASSERT(!settings_row_shown(&m, &s, SET_SWAP_SCREENS));
+  m.sel = SET_DUAL_SCREEN;
+  settings_press(&m, &s, UI_ACCEPT, &row);
+  ASSERT(settings_row_shown(&m, &s, SET_SWAP_SCREENS));
+  settings_press(&m, &s, UI_DOWN, &row);
+  ASSERT_EQ(m.sel, SET_SWAP_SCREENS);
+  settings_press(&m, &s, UI_ACCEPT, &row);
+  ASSERT(s.swap_screens);
   ASSERT(!settings_row_shown(&m, &s, SET_FULLSCREEN));
   ASSERT(!settings_row_shown(&m, &s, SET_PORTABLE));        // Android keeps its data where the system says
   ASSERT(settings_row_shown(&m, &s, SET_ERROR_LOG));

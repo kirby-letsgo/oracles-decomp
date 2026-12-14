@@ -29,6 +29,7 @@ void settings_default(Settings *s) {
   s->extra_item_hud = ITEM_HUD_ALL;
   s->split_item_hud = false;
   s->dual_screen = false;
+  s->swap_screens = false;
   s->haptics = true;
   s->essence_tracker = false;
   s->d1_randomizer = false;
@@ -65,6 +66,7 @@ void settings_parse(Settings *s, const char *text) {
       }
       else if (!strcmp(key, "d1_randomizer")) s->d1_randomizer = !strcmp(value, "on");
       else if (!strcmp(key, "essence_tracker")) s->essence_tracker = !strcmp(value, "on");
+      else if (!strcmp(key, "swap_screens")) s->swap_screens = !strcmp(value, "on");
       else if (!strcmp(key, "dual_screen")) s->dual_screen = !strcmp(value, "on");
       else if (!strcmp(key, "haptics")) s->haptics = !strcmp(value, "on");
       else if (!strcmp(key, "filter")) {
@@ -85,7 +87,7 @@ int settings_format(const Settings *s, char *out, size_t size) {
                    s->fast_text ? "on" : "off", s->fast_menus ? "on" : "off", s->ff_speed, s->quick_swap ? "on" : "off", s->holdable_items, item_hud_keys[s->extra_item_hud],
                    s->haptics ? "on" : "off", pad_style_keys[s->pad_style < STYLES ? s->pad_style : STYLE_AUTO]);
   if (n < (int)size) n += snprintf(out + n, size - n, "item_hud_layout=%s\n", s->split_item_hud ? "bar" : "controller");
-  if (n < (int)size) n += snprintf(out + n, size - n, "dual_screen=%s\n", s->dual_screen ? "on" : "off");
+  if (n < (int)size) n += snprintf(out + n, size - n, "dual_screen=%s\nswap_screens=%s\n", s->dual_screen ? "on" : "off", s->swap_screens ? "on" : "off");
   if (n < (int)size) n += snprintf(out + n, size - n, "d1_randomizer=%s\n", s->d1_randomizer ? "on" : "off");
   if (n < (int)size) n += snprintf(out + n, size - n, "essence_tracker=%s\n", s->essence_tracker ? "on" : "off");
   if (n < (int)size) n += bindings_format(&s->bindings, out + n, size - n);
@@ -101,6 +103,7 @@ bool settings_row_shown(const SettingsMenu *m, const Settings *s, SettingsRow r)
   if (r == SET_ITEM_HUD_LAYOUT) return s->holdable_items == 6 && s->extra_item_hud == ITEM_HUD_ALL && s->widescreen != WIDE_OFF;
   if (r == SET_EXTRA_ITEM_HUD) return s->holdable_items == 6;
   if (r == SET_MODS) return false; // Deferred until the mods release.
+  if (r == SET_SWAP_SCREENS) return m->phone && s->dual_screen;
   if (r == SET_HAPTICS || r == SET_DUAL_SCREEN) return m->phone;
   if (r == SET_FULLSCREEN || r == SET_PORTABLE) return !m->phone;
   return true;
@@ -126,6 +129,7 @@ MenuAction settings_press(SettingsMenu *m, Settings *s, UiButton b, SettingsRow 
   switch (m->sel) {
   case SET_VOLUME: s->volume = s->volume + dir < 0 ? 0 : s->volume + dir > 10 ? 10 : s->volume + dir; break;
   case SET_SCREEN: s->filter = (ScreenFilter)((s->filter + dir + FILTERS) % FILTERS); break;
+  case SET_SWAP_SCREENS: if (dir) s->swap_screens = !s->swap_screens; break;
   case SET_DUAL_SCREEN: if (dir) s->dual_screen = !s->dual_screen; break;
   case SET_SCALE: if (dir) s->fill = !s->fill; break;
   case SET_WIDESCREEN: s->widescreen = (s->widescreen + dir + WIDE_MODES) % WIDE_MODES; break;

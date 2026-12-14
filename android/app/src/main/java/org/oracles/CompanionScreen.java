@@ -1,22 +1,19 @@
 package org.oracles;
 
-import android.app.Presentation;
+import android.widget.FrameLayout;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
 import android.os.Handler;
 import android.widget.ScrollView;
-import android.os.Bundle;
-import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-final class CompanionScreen extends Presentation {
+final class CompanionScreen extends FrameLayout {
     interface SelectionListener { void selected(int tab); }
 
     private final SelectionListener listener;
@@ -100,33 +97,23 @@ final class CompanionScreen extends Presentation {
         }
     };
 
-    @Override protected void onStart() {
-        super.onStart();
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
         handler.post(poll);
     }
 
-    @Override protected void onStop() {
+    @Override protected void onDetachedFromWindow() {
         handler.removeCallbacks(poll);
         handler.removeCallbacks(endFlash);
         flashedSlot = -1;
-        super.onStop();
+        if (guide != null) guide.close();
+        super.onDetachedFromWindow();
     }
 
-    CompanionScreen(Context game, Display display, int tab, SelectionListener listener) {
-        super(game, display);
+    CompanionScreen(Context context, int tab, SelectionListener listener) {
+        super(context);
         this.tab = tab;
         this.listener = listener;
-    }
-
-    @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        // Touch belongs to this window. Keep keyboard and controller focus with SDL.
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-
-        Context context = getContext(); // Uses the companion display's density.
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         // Some secondary displays keep their system bars visible over a presentation.
@@ -167,7 +154,7 @@ final class CompanionScreen extends Presentation {
         libraryBack.setOnClickListener(v -> { manualGuide = 0; render(); });
         root.addView(libraryBack);
         container = root;
-        setContentView(root);
+        addView(root);
         render();
     }
 
@@ -231,8 +218,8 @@ final class CompanionScreen extends Presentation {
 
     private void showLibrary() {
         libraryHint.setText(tab == GUIDE ? "Choose a game to read its guide."
-                : tab == MAP ? "Open a save on the top screen to see your map, or read a guide here."
-                : "Open a save on the top screen to see your items, or read a guide here.");
+                : tab == MAP ? "Open a save on the game screen to see your map, or read a guide here."
+                : "Open a save on the game screen to see your items, or read a guide here.");
         page.setVisibility(View.GONE);
         scroll.setVisibility(View.GONE);
         slots.setVisibility(View.GONE);
@@ -386,14 +373,6 @@ final class CompanionScreen extends Presentation {
         library.setVisibility(View.GONE);
         libraryBack.setVisibility(currentGuideGame == 0 ? View.VISIBLE : View.GONE);
         guide.setGame(edition == 1 ? "ages" : "seasons");
-    }
-
-    @Override public void dismiss() {
-        super.dismiss();
-        if (guide != null) {
-            guide.close();
-            guide = null;
-        }
     }
 
     private void renderMap() {

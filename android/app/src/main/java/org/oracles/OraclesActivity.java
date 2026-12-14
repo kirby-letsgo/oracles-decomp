@@ -1,23 +1,44 @@
 package org.oracles;
 
+import android.app.Presentation;
+import android.content.Context;
+import android.content.Intent;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.InputDevice;
+import android.widget.FrameLayout;
+import org.libsdl.app.SDLSurface;
 import org.libsdl.app.SDLActivity;
 
 public class OraclesActivity extends SDLActivity implements DisplayManager.DisplayListener {
     private DisplayManager displays;
-    private CompanionScreen companion;
+    private Presentation presentation;
+    private CompanionScreen localCompanion;
+    private FrameLayout external;
+    private boolean swapScreens;
     private int selectedTab;
     private boolean companionEnabled;
 
-    public void setCompanionEnabled(boolean enabled) {
+    // SDL's Android picker omits the suggested export filename from its document intent.
+    @Override
+    public void startActivityForResult(Intent intent, int requestCode) {
+        if (Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())) {
+            String name = nativeGetHint("ORACLES_EXPORT_NAME");
+            if (name != null) intent.putExtra(Intent.EXTRA_TITLE, name);
+        }
+        super.startActivityForResult(intent, requestCode);
+    }
+
+    public void setCompanionDisplays(boolean enabled, boolean swapped) {
         runOnUiThread(() -> {
-            if (companionEnabled == enabled) return;
+            if (companionEnabled == enabled && swapScreens == swapped) return;
             companionEnabled = enabled;
+            swapScreens = swapped;
             updateCompanion();
         });
     }
@@ -64,11 +85,34 @@ public class OraclesActivity extends SDLActivity implements DisplayManager.Displ
     @Override public void onDisplayChanged(int id) { updateCompanion(); }
     @Override public void onDisplayRemoved(int id) { updateCompanion(); }
 
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        return new SDLSurface(context) {
+            @Override protected void onAttachedToWindow() {
+                super.onAttachedToWindow();
+                // SDL uses this display's size, density and refresh rate in surfaceChanged.
+                mDisplay = getDisplay();
+            }
+        };
+    }
+
     private void dismissCompanion() {
-        if (companion != null) {
-            companion.dismiss();
-            companion = null;
-        }
+        if (presentation == null) return;
+        Presentation old = presentation;
+        presentation = null;
+        old.setOnDismissListener(null);
+        restoreGameSurface();
+        old.dismiss();
+        external = null;
+    }
+
+    private void restoreGameSurface() {
+        if (localCompanion == null) return;
+        mLayout.removeView(localCompanion);
+        localCompanion = null;
+        external.removeView(mSurface);
+        mLayout.addView(mSurface, 0, new ViewGroup.LayoutParams(-1, -1));
+        mSurface.requestFocus();
     }
 
     private void updateCompanion() {
@@ -76,23 +120,58 @@ public class OraclesActivity extends SDLActivity implements DisplayManager.Displ
             dismissCompanion();
             return;
         }
-        int gameDisplay = getWindowManager().getDefaultDisplay().getDisplayId();
+        int activityDisplay = getWindowManager().getDefaultDisplay().getDisplayId();
         for (Display display : displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
-            if (display.getDisplayId() == gameDisplay) continue;
-            if (companion != null && companion.isShowing()
-                    && companion.getDisplay().getDisplayId() == display.getDisplayId()) return;
+            if (display.getDisplayId() == activityDisplay) continue;
+            if (presentation != null && presentation.isShowing()
+                    && presentation.getDisplay().getDisplayId() == display.getDisplayId()) {
+                if (swapScreens != (localCompanion != null)) routeScreens();
+                return;
+            }
             dismissCompanion();
-            CompanionScreen screen = new CompanionScreen(this, display, selectedTab,
-                    selected -> selectedTab = selected);
+            Presentation screen = new Presentation(this, display);
+            FrameLayout content = new FrameLayout(screen.getContext());
+            screen.setContentView(content);
+            screen.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            screen.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             try {
                 screen.show();
-                companion = screen;
-                return;
             } catch (WindowManager.InvalidDisplayException ignored) {
-                // The display may disconnect between enumeration and show().
+                continue;
             }
+            presentation = screen;
+            external = content;
+            screen.setOnDismissListener(dialog -> {
+                if (presentation == screen) dismissCompanion();
+            });
+            routeScreens();
+            return;
         }
         dismissCompanion();
+    }
+
+    private void routeScreens() {
+        restoreGameSurface();
+        external.removeAllViews();
+        CompanionScreen companion = new CompanionScreen(swapScreens ? this : presentation.getContext(),
+                selectedTab, selected -> selectedTab = selected);
+        if (swapScreens) {
+            localCompanion = companion;
+            mLayout.removeView(mSurface);
+            external.addView(mSurface);
+            mLayout.addView(companion, 0, new ViewGroup.LayoutParams(-1, -1));
+            companion.setDefaultFocusHighlightEnabled(false);
+            // The activity owns controller focus while the companion's buttons take taps.
+            companion.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            companion.setFocusableInTouchMode(true);
+            companion.setOnKeyListener((v, key, event) -> mSurface.onKey(mSurface, key, event));
+            companion.setOnGenericMotionListener((v, event) -> event.isFromSource(InputDevice.SOURCE_JOYSTICK)
+                    && mSurface.dispatchGenericMotionEvent(event));
+            companion.requestFocus();
+        } else {
+            external.addView(companion);
+        }
     }
 
     @Override

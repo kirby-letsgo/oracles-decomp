@@ -80,6 +80,21 @@ int main(int argc, char **argv) {
     make_save(gb->eram + 0x1550, ages, 28);
     static uint8_t rgb[FB_W * FB_H * 3];
     ASSERT(slot_save(gb, dir, SLOT_AUTO, rgb));
+    // Both ROM revisions share the native state layout. The transfer must still enforce
+    // the precise ROM and detect corrupt or truncated data before replacing a slot.
+    char transfer[1300];
+    snprintf(transfer, sizeof transfer, "%s/test.orstate", dir);
+    static StateTransfer packed;
+    ASSERT(pack_slot(&packed, dir, game, SLOT_AUTO));
+    ASSERT(!packed.state.gb.rom);
+    ASSERT(write_image(transfer, &packed, TRANSFER_BYTES));
+    ASSERT(!read_state_transfer(&packed, transfer, game));
+    ASSERT(read_state_transfer(&packed, transfer, known[variant ^ 2].id));
+    packed.thumb[0] ^= 1;
+    ASSERT(write_image(transfer, &packed, TRANSFER_BYTES));
+    ASSERT(read_state_transfer(&packed, transfer, game));
+    ASSERT(write_image(transfer, &packed, TRANSFER_BYTES - 1));
+    ASSERT(read_state_transfer(&packed, transfer, game));
     save_sram(gb, sav);
     ASSERT(latest_start(&gs)); ASSERT_EQ(gs.start_file, LAUNCH_RESUME);
     ASSERT(!resume_start(&gs, dir));  // A clean quit's state is safe to resume.

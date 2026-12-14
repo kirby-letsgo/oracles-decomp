@@ -18,14 +18,14 @@ static bool hasInventoryArt;
 static int length = HEADER, revision = 1;
 static int requested_item, requested_slot, request_id, last_result;
 
-void companion_set_enabled(bool enabled) {
+void companion_set_displays(bool enabled, bool swapped) {
   JNIEnv *env = SDL_GetAndroidJNIEnv();
   if (!env) return;
   jobject activity = SDL_GetAndroidActivity();
   if (!activity) return;
   jclass cls = (*env)->GetObjectClass(env, activity);
-  jmethodID setter = (*env)->GetMethodID(env, cls, "setCompanionEnabled", "(Z)V");
-  if (setter) (*env)->CallVoidMethod(env, activity, setter, (jboolean)enabled);
+  jmethodID setter = (*env)->GetMethodID(env, cls, "setCompanionDisplays", "(ZZ)V");
+  if (setter) (*env)->CallVoidMethod(env, activity, setter, (jboolean)enabled, (jboolean)swapped);
   (*env)->DeleteLocalRef(env, cls);
   (*env)->DeleteLocalRef(env, activity);
 }

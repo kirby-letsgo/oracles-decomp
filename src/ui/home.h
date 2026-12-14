@@ -10,6 +10,8 @@
 
 typedef enum { HOME_RESUME, HOME_SLOT1, HOME_SLOT4 = HOME_SLOT1 + HOME_SLOTS - 1, HOME_FILES, HOME_TITLE, HOME_ADD_ROM, HOME_ROWS } HomeRow;
 
+enum { FILE_IMPORT = UI_FILES, FILE_EXPORT, FILE_RESTORE, FILE_IMPORT_STATE, FILE_EXPORT_STATE, FILE_RESTORE_STATE, FILE_ROWS };
+
 typedef struct {
   Launcher l;                   // the games, their files and themes; l.game is the tab shown
   UiSlot slots[UI_GAMES][HOME_SLOTS];
@@ -23,6 +25,7 @@ typedef struct {
 void home_init(Home *h, UiGame initial);
 // The row exists and can be chosen (an empty slot cannot be loaded; Resume needs a resume state).
 bool home_row_enabled(const Home *h, HomeRow r);
+bool home_file_enabled(const Home *h, int row);
 // The newest used slot of the shown game, or -1.
 int home_latest(const Home *h);
 // Buttons, as the launcher took them: left/right change tab, B quits (or leaves the files page),

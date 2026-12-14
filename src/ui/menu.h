@@ -24,11 +24,14 @@ typedef struct {
   uint8_t thumb[UI_H][UI_W][3];
 } UiSlot;
 
+typedef enum { SLOT_LOAD, SLOT_SAVE, SLOT_IMPORT, SLOT_EXPORT, SLOT_RESTORE } SlotMode;
 typedef struct {
-  bool save;                    // saving (any slot) or loading (used slots only)
+  SlotMode mode;
   int sel;
-  UiSlot slots[UI_SLOTS];
+  UiSlot slots[UI_SLOTS + 1];   // Resume is the final source when exporting
 } SlotsMenu;
 
-void slots_open(SlotsMenu *m, bool save);
+int slots_count(const SlotsMenu *m);
+bool slot_enabled(const SlotsMenu *m, int slot);
+void slots_open(SlotsMenu *m, SlotMode mode);
 MenuAction slots_press(SlotsMenu *m, UiButton b, int *slot);

@@ -43,7 +43,7 @@ bool oracles_load_init_ram(GB *gb, const char *path) {
 
 // A boot state is the GB struct behind a header naming the format and the struct's size, so a
 // file recorded before GB grew is refused instead of misread.
-typedef struct { char magic[8]; uint32_t version, size; } BootStateHeader;
+_Static_assert(offsetof(BootState, gb) == sizeof(BootStateHeader), "boot state payload offset");
 #define BOOT_STATE_MAGIC "ORCLBOOT"
 #define BOOT_STATE_VERSION 1
 
@@ -66,27 +66,41 @@ bool oracles_save_boot_state(const GB *gb, const char *path) {
   return n == sizeof h + sizeof *gb;
 }
 
+static void bind_state(GB *gb, const GB *keep) {
+  gb->rom = keep->rom; gb->rom_size = keep->rom_size;
+  gb->boot = NULL; gb->boot_size = 0; gb->boot_mapped = false;
+  gb->samples = keep->samples; gb->sample = keep->samples;
+  gb->sample_head = gb->sample_count = 0;
+  gb->serial_out = keep->serial_out; gb->serial_ctx = keep->serial_ctx;
+  gb->input_at = keep->input_at; gb->input_ctx = keep->input_ctx;
+  gb->frame_cb = keep->frame_cb; gb->frame_ctx = keep->frame_ctx;
+  gb->step = keep->step; gb->native = keep->native; gb->ring = keep->ring; gb->fib = keep->fib; gb->cyctab = keep->cyctab; gb->code_bits = keep->code_bits;
+  gb->trace_lo = keep->trace_lo; gb->trace_hi = keep->trace_hi;
+  gb->hooks_checked = false;
+}
+
+// Exported files carry no addresses from the process that saved them.
+void oracles_detach_state(GB *gb) {
+  static const GB empty;
+  bind_state(gb, &empty);
+}
+
 void oracles_copy_state(GB *gb, const GB *src) {
   GB keep = *gb;
   *gb = *src;
-  gb->rom = keep.rom; gb->rom_size = keep.rom_size;
-  gb->boot = NULL; gb->boot_size = 0; gb->boot_mapped = false;
-  gb->samples = keep.samples; gb->sample = &gb->samples[0];
-  gb->sample_head = gb->sample_count = 0;
-  gb->serial_out = keep.serial_out; gb->serial_ctx = keep.serial_ctx;
-  gb->input_at = keep.input_at; gb->input_ctx = keep.input_ctx;
-  gb->frame_cb = keep.frame_cb; gb->frame_ctx = keep.frame_ctx;
-  gb->step = keep.step; gb->native = keep.native; gb->ring = keep.ring; gb->fib = keep.fib; gb->cyctab = keep.cyctab; gb->code_bits = keep.code_bits;
-  gb->trace_lo = keep.trace_lo; gb->trace_hi = keep.trace_hi;
-  gb->hooks_checked = false;
+  bind_state(gb, &keep);
   gb_blank_display(gb);
+}
+
+bool oracles_state_header_valid(const BootStateHeader *h) {
+  return !memcmp(h->magic, BOOT_STATE_MAGIC, sizeof h->magic) && h->version == BOOT_STATE_VERSION && h->size == sizeof(GB);
 }
 
 bool oracles_load_boot_state(GB *gb, const char *path) {
   FILE *f = fopen(path, "rb");
   if (!f) return false;
   BootStateHeader h;
-  if (fread(&h, 1, sizeof h, f) != sizeof h || memcmp(h.magic, BOOT_STATE_MAGIC, 8) != 0 || h.version != BOOT_STATE_VERSION || h.size != sizeof *gb) {
+  if (fread(&h, 1, sizeof h, f) != sizeof h || !oracles_state_header_valid(&h)) {
     fprintf(stderr, "%s: not a boot state for this build (want %s v%d, GB %zu bytes); re-record it with oracles-run --boot-state-out\n", path, BOOT_STATE_MAGIC, BOOT_STATE_VERSION, sizeof *gb);
     fclose(f);
     return false;

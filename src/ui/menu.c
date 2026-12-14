@@ -24,24 +24,29 @@ MenuAction pause_press(PauseMenu *m, UiButton b, PauseItem *picked) {
   }
 }
 
-void slots_open(SlotsMenu *m, bool save) {
-  m->save = save;
+int slots_count(const SlotsMenu *m) { return UI_SLOTS + (m->mode == SLOT_EXPORT && m->slots[UI_SLOTS].used); }
+
+bool slot_enabled(const SlotsMenu *m, int slot) {
+  return m->mode == SLOT_IMPORT || m->mode == SLOT_SAVE || m->slots[slot].used;
+}
+
+void slots_open(SlotsMenu *m, SlotMode mode) {
+  m->mode = mode;
   m->sel = 0;
-  if (!save)
-    for (int i = 0; i < UI_SLOTS; i++)
-      if (m->slots[i].used) { m->sel = i; break; }
+  for (int i = 0; i < slots_count(m); i++)
+    if (slot_enabled(m, i)) { m->sel = i; break; }
 }
 
 MenuAction slots_press(SlotsMenu *m, UiButton b, int *slot) {
   switch (b) {
   case UI_UP: case UI_DOWN: {
     int dir = b == UI_UP ? -1 : 1, start = m->sel;
-    do m->sel = (m->sel + dir + UI_SLOTS) % UI_SLOTS;
-    while (!m->save && !m->slots[m->sel].used && m->sel != start);
+    do m->sel = (m->sel + dir + slots_count(m)) % slots_count(m);
+    while (!slot_enabled(m, m->sel) && m->sel != start);
     return MENU_NONE;
   }
   case UI_ACCEPT:
-    if (!m->save && !m->slots[m->sel].used) return MENU_NONE;
+    if (!slot_enabled(m, m->sel)) return MENU_NONE;
     *slot = m->sel;
     return MENU_PICK;
   case UI_BACK: return MENU_BACK;

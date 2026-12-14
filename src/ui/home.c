@@ -50,10 +50,35 @@ static void switch_tab(Home *h, int dir) {
   home_tap_tab(h, (tab + dir + UI_GAMES + 1) % (UI_GAMES + 1));
 }
 
+bool home_file_enabled(const Home *h, int row) {
+  const LauncherGame *game = &h->l.games[h->l.game];
+  if (row == FILE_IMPORT_STATE) return true;
+  if (row == FILE_EXPORT_STATE) return game->has_resume || home_latest(h) >= 0;
+  if (row == FILE_RESTORE_STATE) return game->has_state_backup;
+  if (row == FILE_RESTORE) return game->has_import_backup;
+  if (row == FILE_EXPORT) {
+    for (int i = 0; i < UI_FILES; i++) if (game->files[i].valid) return true;
+    return false;
+  }
+  return row >= 0 && row <= FILE_IMPORT;
+}
+
 static LaunchResult pick(Home *h) {
   LaunchResult r = {LAUNCH_NONE, h->l.game, LAUNCH_TITLE, UI_ACCEPT, -1};
   if (!h->l.games[h->l.game].installed) { r.action = LAUNCH_ADD_ROM; return r; }
-  if (h->files_page) { r.action = LAUNCH_PLAY; r.file = h->file; return r; }
+  if (h->files_page) {
+    if (!home_file_enabled(h, h->file)) return r;
+    switch (h->file) {
+    case FILE_IMPORT_STATE: r.action = LAUNCH_IMPORT_STATE; break;
+    case FILE_EXPORT_STATE: r.action = LAUNCH_EXPORT_STATE; break;
+    case FILE_RESTORE_STATE: r.action = LAUNCH_RESTORE_STATE; break;
+    case FILE_IMPORT: r.action = LAUNCH_IMPORT; break;
+    case FILE_EXPORT: r.action = LAUNCH_EXPORT; break;
+    case FILE_RESTORE: r.action = LAUNCH_RESTORE; break;
+    default: r.action = LAUNCH_PLAY; r.file = h->file; break;
+    }
+    return r;
+  }
   if (!home_row_enabled(h, h->row)) return r;
   switch (h->row) {
   case HOME_RESUME: r.action = LAUNCH_PLAY; r.file = LAUNCH_RESUME; break;
@@ -80,8 +105,10 @@ LaunchResult home_press(Home *h, UiButton b) {
   }
   if (h->files_page) {
     switch (b) {
-    case UI_UP: h->file = (h->file + UI_FILES - 1) % UI_FILES; break;
-    case UI_DOWN: h->file = (h->file + 1) % UI_FILES; break;
+    case UI_UP: case UI_DOWN:
+      do h->file = (h->file + (b == UI_UP ? -1 : 1) + FILE_ROWS) % FILE_ROWS;
+      while (!home_file_enabled(h, h->file));
+      break;
     case UI_BACK: h->files_page = false; break;
     case UI_ACCEPT: return pick(h);
     default: break;

@@ -7,7 +7,7 @@
 typedef enum { UI_UP, UI_DOWN, UI_LEFT, UI_RIGHT, UI_ACCEPT, UI_BACK } UiButton;
 typedef enum { UI_GAME_AGES, UI_GAME_SEASONS, UI_GAMES } UiGame;
 // LAUNCH_SETTINGS: the button is for the settings list (the settings tab has the focus in it)
-typedef enum { LAUNCH_NONE, LAUNCH_PLAY, LAUNCH_ADD_ROM, LAUNCH_SETTINGS, LAUNCH_QUIT } LaunchAction;
+typedef enum { LAUNCH_NONE, LAUNCH_PLAY, LAUNCH_ADD_ROM, LAUNCH_SETTINGS, LAUNCH_IMPORT, LAUNCH_EXPORT, LAUNCH_RESTORE, LAUNCH_IMPORT_STATE, LAUNCH_EXPORT_STATE, LAUNCH_RESTORE_STATE, LAUNCH_QUIT } LaunchAction;
 
 #define LAUNCH_TITLE (-1)
 #define LAUNCH_RESUME (-2)      // the state written when the game was last quit
@@ -16,6 +16,8 @@ typedef enum { LAUNCH_NONE, LAUNCH_PLAY, LAUNCH_ADD_ROM, LAUNCH_SETTINGS, LAUNCH
 typedef struct {
   bool installed;               // the game's assets are in the cache
   bool has_resume;              // an auto state from the last quit exists
+  bool has_import_backup;
+  bool has_state_backup;
   UiFileInfo files[UI_FILES];
   UiTheme theme;
 } LauncherGame;
