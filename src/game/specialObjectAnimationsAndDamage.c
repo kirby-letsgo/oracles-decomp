@@ -1,4 +1,5 @@
 #include "game/game.h"
+#include "game/cheats.h"
 #include "game/gen.h"
 #include "game/features.h"
 
@@ -31,7 +32,7 @@ void linkApplyDamage_b06_hook(GB *gb) {
 apply_damage:
   CYC(b_+19, b_+21); L = 0x29;
   CYC(b_+21, b_+22); A = mem_rd(gb, HL);
-  CYC(b_+22, b_+23); alu_add(gb, B);
+  CYC(b_+22, b_+23); alu_add(gb, cheat_enabled(CHEAT_HEALTH) ? 0 : B);
   CYC(b_+23, b_+24); mem_wr(gb, HL, A);
 damage_knockback:
   CYC(b_+24, b_+26); L = 0x2a;

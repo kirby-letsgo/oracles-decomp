@@ -381,6 +381,12 @@ foreach(t sha1 bus cpu blargg ppu acid2 tas smoke archive)
   endif()
 endforeach()
 
+add_executable(test_cheats tests/test_cheats.c)
+target_link_libraries(test_cheats oraclesnative)
+target_compile_definitions(test_cheats PRIVATE GAME_ROM_DIR="${GAME_ROM_DIR}")
+add_test(NAME cheats COMMAND test_cheats)
+set_tests_properties(cheats PROPERTIES SKIP_RETURN_CODE 77 LABELS "rom")
+
 add_executable(test_slot_hud tests/test_slot_hud.c)
 target_link_libraries(test_slot_hud oraclesnative oracleswide)
 target_compile_definitions(test_slot_hud PRIVATE GAME_ROM_DIR="${GAME_ROM_DIR}")

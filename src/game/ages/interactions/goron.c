@@ -1,4 +1,5 @@
 #include "game/game.h"
+#include "game/cheats.h"
 #include "game/gen.h"
 
 #undef CYC
@@ -461,7 +462,7 @@ void goronDance_checkLinkInput_hook(GB *gb) {
   if (!(F & FZ)) { CYCT(b_+26, b_+28); goto wrong_move; }
   CYC(b_+26, b_+28);
   CALL_C(b_+28, goronDance_checkInputNotTooEarlyOrLate_hook, SYM(goronDance_checkInputNotTooEarlyOrLate), b_+31);
-  if (F & FZ) { CYCT(b_+31, b_+33); goron_dance_made_mistake(gb, sp0_); return; }
+  if (F & FZ) { CYCT(b_+31, b_+33); goto made_mistake; }
   CYC(b_+31, b_+33);
   CYC(b_+33, b_+36); goto do_dance_move;
 rest:
@@ -481,6 +482,7 @@ wrong_move:
   CYC(b_+56, b_+58); A = 2;
   CYC(b_+58, b_+61); W8(wTmpcfc0_goronDance_failureType) = A;
 made_mistake:
+  if (cheat_enabled(CHEAT_DANCE)) goto do_dance_move;
   goron_dance_made_mistake(gb, sp0_); return;
 do_dance_move:
   CALL_C(b_+108, goronDance_updateConsecutiveBPressCounter_hook, SYM(goronDance_updateConsecutiveBPressCounter), b_+111);

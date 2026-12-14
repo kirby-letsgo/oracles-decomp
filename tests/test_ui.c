@@ -137,7 +137,9 @@ static void pause_menu_skips_disabled_items(void) {
   ASSERT_EQ(m.sel, PAUSE_SETTINGS);                     // save and load are unavailable
   pause_press(&m, UI_DOWN, &picked);
   ASSERT_EQ(pause_press(&m, UI_ACCEPT, &picked), MENU_PICK);
-  ASSERT_EQ(picked, PAUSE_QUIT);
+  ASSERT_EQ(picked, PAUSE_CHEATS);
+  pause_press(&m, UI_DOWN, &picked);
+  ASSERT_EQ(m.sel, PAUSE_QUIT);
   pause_open(&m, true, true);
   pause_press(&m, UI_DOWN, &picked);
   ASSERT_EQ(m.sel, PAUSE_SAVE);

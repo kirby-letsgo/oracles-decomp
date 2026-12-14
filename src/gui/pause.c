@@ -21,10 +21,10 @@ int gui_error(int *sel, bool has_log, const GuiTheme *t, const GuiFrame *f) {
   return tapped;
 }
 
-static const char *const pause_labels[PAUSE_ITEMS] = {"Resume", "Save state", "Load state", "Settings", "Quit to menu"};
+static const char *const pause_labels[PAUSE_ITEMS] = {"Resume", "Save state", "Load state", "Settings", "Cheats", "Quit to menu"};
 
 int gui_pause(PauseMenu *m, const GuiTheme *t, const GuiFrame *f) {
-  // fits the title, five rows, the hint and room for a message under them inside the picture;
+  // fits the title, menu rows, the hint and room for a message under them inside the picture;
   // a big picture grows it up to half again the display's scale
   float need_h = 20 + 14 + PAUSE_ITEMS * ROW_H + (f->hints ? 36 : 0) + TOAST_ROOM + 24, need_w = 240;
   gui_begin(fminf(gui_display_scale() * 1.5f, fminf(f->game.h / need_h, f->game.w / need_w)));
@@ -45,6 +45,26 @@ int gui_pause(PauseMenu *m, const GuiTheme *t, const GuiFrame *f) {
     }
   }
   m->sel = (PauseItem)sel;
+  return tapped;
+}
+
+int gui_cheats(int *sel, const CheatRow *rows, bool tunes, const GuiTheme *t, const GuiFrame *f) {
+  gui_begin(page_scale(f));
+  int tapped = GUI_NONE;
+  Clay_ElementId list = tunes ? CLAY_ID("TuneList") : CLAY_ID("CheatList");
+  keep_visible(list, tunes ? CLAY_IDI("Tune", *sel) : CLAY_IDI("Cheat", *sel));
+  PAGE(t, f) {
+    if (header(t, tunes ? "Choose Harp tune" : "Cheats", f->hints ? hint_of(f, "select", "back") : NULL))
+      tapped = GUI_BACK;
+    CLAY(list_box(list)) {
+      for (int i = 0; i < (tunes ? HARP_TUNES : CHEAT_ROWS); i++) {
+        const CheatRow *r = &rows[i];
+        Row row = {.id = tunes ? CLAY_IDI("Tune", i) : CLAY_IDI("Cheat", i), .label = gui_str("%s", r->label),
+                   .value = gui_str("%s", r->value), .enabled = r->available, .toggle = r->toggle};
+        if (list_row(t, row, sel, i)) tapped = i;
+      }
+    }
+  }
   return tapped;
 }
 

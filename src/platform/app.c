@@ -2465,6 +2465,64 @@ static void write_crash_log(const GB *gb, const char *dir, const char *game, boo
   fprintf(stderr, "wrote %s\n", path);
 }
 
+static struct { int sel, tap; bool tunes; CheatRow rows[CHEAT_ROWS]; } cheats_ui;
+
+static void cheats_layer(const GuiFrame *f) {
+  cheats_ui.tap = gui_cheats(&cheats_ui.sel, cheats_ui.rows, cheats_ui.tunes, &gui_t, f);
+}
+
+static bool run_cheats(GB *gb, SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const uint8_t *rgb) {
+  UiScope was = ui_enter(cheats_layer, true);
+  cheats_ui.sel = 0;
+  cheats_ui.tunes = false;
+  int harp_row = 0;
+  bool done = false, quit = false;
+  while (!done && !quit) {
+    test_keys();
+    SDL_Event ev;
+    while (poll_event(&ev)) {
+      if (ev.type == SDL_EVENT_QUIT) { quit = true; break; }
+      if (ev.type == SDL_EVENT_KEY_DOWN && window_key(win, &ev.key)) continue;
+      UiButton b;
+      if (!menu_button(&ev, &b) || (ev.type == SDL_EVENT_KEY_DOWN && ev.key.repeat)) continue;
+      int count = cheats_ui.tunes ? HARP_TUNES : CHEAT_ROWS;
+      if (b == UI_UP || b == UI_DOWN) cheats_ui.sel = (cheats_ui.sel + (b == UI_DOWN ? 1 : count - 1)) % count;
+      if (b == UI_BACK) {
+        if (!cheats_ui.tunes) { done = true; break; }
+        cheats_ui.tunes = false;
+        cheats_ui.sel = harp_row;
+      } else if (b == UI_ACCEPT) {
+        if (cheats_ui.tunes) {
+          cheat_apply(gb, CHEAT_HARP, cheats_ui.sel + 1);
+          cheats_ui.tunes = false;
+          cheats_ui.sel = harp_row;
+        } else {
+          Cheat cheat = cheat_for_row(game_seasons, cheats_ui.sel);
+          if (cheat == CHEAT_HARP && cheat_row(gb, cheat).available) {
+            harp_row = cheats_ui.sel;
+            cheats_ui.tunes = true;
+            int song = W8(wSelectedHarpSong);
+            cheats_ui.sel = song >= 1 && song <= HARP_TUNES ? song - 1 : 0;
+          } else cheat_apply(gb, cheat, 0);
+        }
+      }
+    }
+    if (done || quit) break;
+    if (cheats_ui.tunes) {
+      for (int i = 0; i < HARP_TUNES; i++)
+        cheats_ui.rows[i] = (CheatRow){cheat_tunes[i], W8(wSelectedHarpSong) == i + 1 ? "Selected" : "", true, 0};
+    } else {
+      for (int i = 0; i < CHEAT_ROWS; i++) cheats_ui.rows[i] = cheat_row(gb, cheat_for_row(game_seasons, i));
+    }
+    present(ren, tex, rgb);
+    if (cheats_ui.tap == GUI_BACK) push_button(UI_BACK);
+    else if (cheats_ui.tap >= 0) push_button(UI_ACCEPT);
+    oracles_frame_wait();
+  }
+  ui_leave(was);
+  return !quit;
+}
+
 static struct { PauseMenu *menu; int tap; } pause_ui;
 static void pause_layer(const GuiFrame *f) { pause_ui.tap = gui_pause(pause_ui.menu, &gui_t, f); }
 
@@ -2473,6 +2531,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
   snprintf(dir, sizeof dir, "%s%s", gs->cache, gs->game);
   migrate_state(dir);
   GameStart start = *gs;
+  cheats_reset();
   bool newer_save = resume_start(&start, dir);
   gs = &start;
   size_t rom_size, tab_size;
@@ -2622,6 +2681,8 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
             show_status(ok ? msg : "Couldn't load the state");
             if (ok) { mode = MODE_PLAY; if (audio) SDL_ResumeAudioStreamDevice(audio); }
           }
+        } else if (a == MENU_PICK && item == PAUSE_CHEATS) {
+          if (!run_cheats(gb, win, ren, tex, paused_rgb)) { end = GAME_QUIT; running = false; if (parked) slot_save(gb, dir, SLOT_AUTO, paused_rgb); }
         } else if (a == MENU_PICK && item == PAUSE_SETTINGS) {
           if (!run_settings(win, ren, tex, paused_rgb, NULL)) { end = GAME_QUIT; running = false; if (parked) slot_save(gb, dir, SLOT_AUTO, paused_rgb); }
           if (audio) SDL_SetAudioStreamGain(audio, volume_gain(muted));

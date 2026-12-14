@@ -4,6 +4,7 @@
 // wait and then ends the frame (gui_end draws it). Keys and buttons still go through the src/ui
 // state machines; these return what was tapped.
 #include "gui/gui.h"
+#include "game/cheats.h"
 #include "ui/home.h"
 #include "ui/menu.h"
 #include "ui/settings.h"
@@ -26,6 +27,7 @@ typedef struct {
 
 // The pause menu over the dimmed game, inside the game picture. Returns the PauseItem tapped.
 int gui_pause(PauseMenu *m, const GuiTheme *t, const GuiFrame *f);
+int gui_cheats(int *sel, const CheatRow *rows, bool tunes, const GuiTheme *t, const GuiFrame *f);
 enum { ERROR_ISSUE, ERROR_COPY, ERROR_BACK, ERROR_ACTIONS };
 // A stopped game's report actions. The page stays open after copying or opening GitHub.
 int gui_error(int *sel, bool has_log, const GuiTheme *t, const GuiFrame *f);

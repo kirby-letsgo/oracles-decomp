@@ -1,4 +1,5 @@
 #include "game/game.h"
+#include "game/cheats.h"
 #include "game/features.h"
 
 Features features;
@@ -36,6 +37,7 @@ bool features_quick_swap(GB *gb) {
 // A menu opens and closes behind a fade to white (palette thread modes 1 and 2) that adds its speed
 // to the fade offset each frame until $20; speed 8 ends it in 4 frames. Other fades have no menu open.
 void features_frame(GB *gb) {
+  cheats_frame(gb);
   if (!features.fast_menus || !W8(wOpenedMenuType)) return;
   uint8_t mode = W8(wPaletteThread_mode);
   if ((mode == 1 || mode == 2) && W8(wPaletteThread_speed) < 8) W8(wPaletteThread_speed) = 8;
