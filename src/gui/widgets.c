@@ -217,6 +217,7 @@ Clay_ElementDeclaration list_box(Clay_ElementId id) {
 }
 
 void keep_visible(Clay_ElementId list, Clay_ElementId item) {
+  if (gui_pointer_scrolled()) return;
   Clay_ScrollContainerData sc = Clay_GetScrollContainerData(list);
   Clay_ElementData box = Clay_GetElementData(list), it = Clay_GetElementData(item);
   if (!sc.found || !box.found || !it.found) return;

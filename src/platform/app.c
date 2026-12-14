@@ -851,6 +851,7 @@ static bool poll_event(SDL_Event *ev) {
   oracles_window_event(ev);
   touch_event(ev);
   stick_event(ev);
+  if (ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || stick_pressed) gui_follow_selection();
   if (ev->type == SDL_EVENT_DID_ENTER_FOREGROUND) sync_retry_soon();
   return true;
 }

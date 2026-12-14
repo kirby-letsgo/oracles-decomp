@@ -210,7 +210,7 @@ bool gui_tappable(Clay_ElementId id) {
 
 static struct {
   float x, y, down_x, down_y;
-  bool down, pressed, released, moved, dragged, mouse;
+  bool down, pressed, released, moved, dragged, mouse, scrolled;
   SDL_FingerID finger;
   bool finger_down;
   uint32_t press_ids[PRESS_IDS];
@@ -234,7 +234,10 @@ static void pointer(float x, float y, int phase) {     // phase: -1 up, 0 move, 
     for (int i = 0; i < ids.length && ptr.n_press < PRESS_IDS; i++) ptr.press_ids[ptr.n_press++] = ids.internalArray[i].id;
     return;
   }
-  if (ptr.down && fabsf(x - ptr.down_x) + fabsf(y - ptr.down_y) > TAP_SLOP * scale) ptr.dragged = true;
+  if (ptr.down && fabsf(x - ptr.down_x) + fabsf(y - ptr.down_y) > TAP_SLOP * scale) {
+    ptr.dragged = true;
+    ptr.scrolled = true;
+  }
   if (phase == -1) { ptr.down = false; ptr.released = true; }
   Clay_SetPointerState((Clay_Vector2){x, y}, ptr.down);
 }
@@ -265,6 +268,7 @@ bool gui_event(const SDL_Event *ev, bool mouse_is_finger) {
   }
   case SDL_EVENT_MOUSE_WHEEL:
     ptr.wheel += ev->wheel.y;
+    if (ev->wheel.y) ptr.scrolled = true;
     break;
   case SDL_EVENT_FINGER_DOWN:
   case SDL_EVENT_FINGER_MOTION:
@@ -287,6 +291,9 @@ bool gui_event(const SDL_Event *ev, bool mouse_is_finger) {
   return false;
 }
 
+bool gui_pointer_scrolled(void) { return ptr.scrolled; }
+void gui_follow_selection(void) { ptr.scrolled = false; }
+
 bool gui_mouse_hovering(void) { return ptr.mouse; }
 
 static bool tap_landed;
@@ -301,6 +308,7 @@ bool gui_tapped(Clay_ElementId id) {
 
 bool gui_take_tap(void) {
   bool t = tap_landed;
+  if (t) gui_follow_selection();
   tap_landed = false;
   return t;
 }

@@ -31,6 +31,9 @@ bool gui_init(SDL_Renderer *ren);
 // Mouse and touch go to the menus; mouse_is_finger: the mouse already arrives as touch events.
 // True when a finger came down on something the menu offers for tapping: that finger is the menu's.
 bool gui_event(const SDL_Event *ev, bool mouse_is_finger);
+// A drag or wheel owns the scroll position until a tap or menu navigation takes over.
+bool gui_pointer_scrolled(void);
+void gui_follow_selection(void);
 // The last pointer input was a mouse (hover may move the selection), not a finger.
 bool gui_mouse_hovering(void);
 
