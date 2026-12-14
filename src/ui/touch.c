@@ -38,7 +38,7 @@ static int cluster_y(int above, int below, bool item_buttons) {
   return (above + below + reach - DPAD / 2) / 2;
 }
 
-void touch_layout(TouchLayout *l, int screen_w, int screen_h, UiRect safe, bool overlay, int item_buttons, bool fill, int pic_w) {
+void touch_layout(TouchLayout *l, int screen_w, int screen_h, UiRect safe, const UiRect *visible, bool overlay, int item_buttons, bool fill, int pic_w) {
   memset(l, 0, sizeof *l);
   l->screen_w = screen_w;
   l->screen_h = screen_h;
@@ -65,24 +65,26 @@ void touch_layout(TouchLayout *l, int screen_w, int screen_h, UiRect safe, bool 
   int st = ceil_div(safe.y, s), sb = ceil_div(screen_h - safe.y - safe.h, s);
   int sl = ceil_div(safe.x, s), sr = ceil_div(screen_w - safe.x - safe.w, s);
   int left = sl + MARGIN, right = l->w - sr - MARGIN, top = st + MARGIN, bottom = l->h - sb - MARGIN;
-  int ps = imax(imin(s, imin(fit_w / pic_w, fit_h / UI_H)), 1);
+  UiRect bounds = {tall ? 0 : safe.x, tall ? safe.y : 0, fit_w, fit_h};
+  if (visible) bounds = *visible;
+  int ps = imax(imin(s, imin(bounds.w / pic_w, bounds.h / UI_H)), 1);
   // fill: the largest fractional scale that fits, in portrait still leaving the controls their room
   float zoom = ps;
   if (fill) {
-    zoom = fminf((float)fit_w / pic_w, (float)fit_h / UI_H);
+    zoom = fminf((float)bounds.w / pic_w, (float)bounds.h / UI_H);
     if (l->portrait) zoom = fminf((float)screen_w / pic_w, (float)(bottom - top - (need - UI_H)) * s / UI_H);
-    zoom = fmaxf(zoom, (float)ps);
+    if (!visible) zoom = fmaxf(zoom, (float)ps);
   }
   // 16:10 is 230.4 pixels wide at 144 lines. Use that aspect for Fill,
   // but keep the actual 230 squares per row for integer Pixel scaling.
-  if (fill && pic_w == UI_W_16_10) zoom = fminf(zoom, (float)fit_w / (UI_H * 1.6f));
+  if (fill && pic_w == UI_W_16_10) zoom = fminf(zoom, (float)bounds.w / (UI_H * 1.6f));
   int pw = (int)(pic_w * zoom), ph = (int)(UI_H * zoom);
   if (fill && pic_w == UI_W_16_10) {
     pw = (int)lroundf(UI_H * 1.6f * zoom);
     ph = (int)lroundf(UI_H * zoom);
   }
-  int gx = tall ? imax(screen_w - pw, 0) / 2 : safe.x + imax(safe.w - pw, 0) / 2;
-  int gy = l->portrait ? top * s : tall ? safe.y + imax(safe.h - ph, 0) / 2 : imax(screen_h - ph, 0) / 2;
+  int gx = bounds.x + imax(bounds.w - pw, 0) / 2;
+  int gy = l->portrait ? top * s : bounds.y + imax(bounds.h - ph, 0) / 2;
   if (!fill && ps == s) { gx -= gx % s; gy -= gy % s; }
   // In portrait the controls follow the game. Reserve a row above it only if
   // the controls below still have their full space at the selected scale.

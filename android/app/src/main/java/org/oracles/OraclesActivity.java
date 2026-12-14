@@ -3,7 +3,10 @@ package org.oracles;
 import android.app.Presentation;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Insets;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.view.WindowInsets;
 import android.view.Display;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -43,6 +46,7 @@ public class OraclesActivity extends SDLActivity implements DisplayManager.Displ
         });
     }
 
+    private static native void setPictureInsets(int left, int top, int right, int bottom);
     private static native void controllerBack(boolean down);
 
     @Override
@@ -92,6 +96,17 @@ public class OraclesActivity extends SDLActivity implements DisplayManager.Displ
                 super.onAttachedToWindow();
                 // SDL uses this display's size, density and refresh rate in surfaceChanged.
                 mDisplay = getDisplay();
+                requestApplyInsets();
+            }
+
+            @Override public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    // SDL includes the back-gesture strips in its safe area for controls.
+                    // They are transparent, so only bars and cutouts constrain the picture.
+                    Insets barsAndCutout = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    setPictureInsets(barsAndCutout.left, barsAndCutout.top, barsAndCutout.right, barsAndCutout.bottom);
+                }
+                return super.onApplyWindowInsets(view, insets);
             }
         };
     }

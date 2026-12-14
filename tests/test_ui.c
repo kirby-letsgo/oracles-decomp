@@ -540,7 +540,7 @@ static void touch_layout_fits_screens(void) {
     for (int variant = 0; variant < 4; variant++) {
       int w = sizes[i][0], h = sizes[i][1], items = variant & 1;
       TouchLayout l;
-      touch_layout(&l, w, h, (UiRect){0, 90, w, h - 90 - 60}, true, items, variant >> 1, UI_W);
+      touch_layout(&l, w, h, (UiRect){0, 90, w, h - 90 - 60}, NULL, true, items, variant >> 1, UI_W);
       ASSERT(l.scale >= 3);
       ASSERT(inside(l.game, l.w, l.h));
       ASSERT(l.game_px.x >= 0 && l.game_px.x + l.game_px.w <= w && l.game_px.y + l.game_px.h <= h);
@@ -558,17 +558,17 @@ static void touch_layout_fits_screens(void) {
       }
     }
   TouchLayout l;
-  touch_layout(&l, 1080, 2400, (UiRect){78, 164, 924, 2152}, true, false, false, UI_W);   // Pixel 8: corners in the safe area
+  touch_layout(&l, 1080, 2400, (UiRect){78, 164, 924, 2152}, NULL, true, false, false, UI_W);   // Pixel 8: corners in the safe area
   ASSERT_EQ(l.scale, 6);
   ASSERT(l.game.y * 6 >= 164);
-  touch_layout(&l, 2400, 1080, (UiRect){132, 74, 2190, 922}, true, false, false, UI_W);
+  touch_layout(&l, 2400, 1080, (UiRect){132, 74, 2190, 922}, NULL, true, false, false, UI_W);
   ASSERT_EQ(l.scale, 7);
   ASSERT(l.game.x * 7 >= 132);
-  touch_layout(&l, 1080, 2400, (UiRect){0, 0, 1080, 2400}, true, false, false, UI_W);
+  touch_layout(&l, 1080, 2400, (UiRect){0, 0, 1080, 2400}, NULL, true, false, false, UI_W);
   ASSERT(l.portrait);
   ASSERT_EQ(l.scale, 6);
   ASSERT_EQ(l.game.x, 10);
-  touch_layout(&l, 1080, 2400, (UiRect){0, 0, 1080, 2400}, false, false, false, UI_W);
+  touch_layout(&l, 1080, 2400, (UiRect){0, 0, 1080, 2400}, NULL, false, false, false, UI_W);
   ASSERT(!l.portrait);
   ASSERT_EQ(l.game.y, (400 - 144) / 2);                // no overlay: centred, nothing to press
   ASSERT_EQ(touch_hit(&l, 100, 300), 0);
@@ -578,7 +578,7 @@ static void six_item_panels_fit_phone_insets_and_touch_controls(void) {
   TouchLayout l;
   UiRect safe = {78, 164, 924, 2152}, slots[2];
   for (int fill = 0; fill <= 1; fill++) {
-    touch_layout(&l, 1080, 2400, safe, true, 4, fill, UI_W);
+    touch_layout(&l, 1080, 2400, safe, NULL, true, 4, fill, UI_W);
     ASSERT(l.game_px.x < safe.x);
     ASSERT(touch_top_item_bar(&l, safe, slots));
     ASSERT_EQ(slots[0].x, safe.x);
@@ -587,7 +587,7 @@ static void six_item_panels_fit_phone_insets_and_touch_controls(void) {
     ASSERT_EQ(slots[0].y + slots[0].h, l.game_px.y);
   }
   safe = (UiRect){132, 74, 2190, 922};
-  touch_layout(&l, 2400, 1080, safe, true, 4, false, UI_W);
+  touch_layout(&l, 2400, 1080, safe, NULL, true, 4, false, UI_W);
   int zoom = l.game_px.w / UI_W;
   ASSERT(!touch_item_margins(&l, safe, 38 * zoom, 36 * zoom, slots)); // the shoulder buttons
   ASSERT(touch_item_margins(&l, safe, 16 * zoom, 68 * zoom, slots));
@@ -598,40 +598,40 @@ static void six_item_panels_fit_phone_insets_and_touch_controls(void) {
       if (b.w) ASSERT(!overlaps(slots[i], ((UiRect){b.x * l.scale, b.y * l.scale, b.w * l.scale, b.h * l.scale})));
     }
   }
-  touch_layout(&l, 640, 576, (UiRect){0, 0, 640, 576}, false, 4, false, UI_W);
+  touch_layout(&l, 640, 576, (UiRect){0, 0, 640, 576}, NULL, false, 4, false, UI_W);
   ASSERT(!touch_top_item_bar(&l, (UiRect){0, 0, 640, 576}, slots));
 }
 
 static void touch_fill_scales_past_whole_pixels(void) {
   TouchLayout l;
-  touch_layout(&l, 1080, 2400, (UiRect){78, 164, 924, 2152}, true, false, true, UI_W);   // Pixel 8 portrait
+  touch_layout(&l, 1080, 2400, (UiRect){78, 164, 924, 2152}, NULL, true, false, true, UI_W);   // Pixel 8 portrait
   ASSERT_EQ(l.scale, 6);
   ASSERT_EQ(l.game_px.w, 1080);                        // 6.75x: the full width
   ASSERT_EQ(l.game_px.h, 972);
   ASSERT(l.game_px.y >= 164);
   for (int a = 0; a < ACTIONS; a++) if (l.button[a].w) ASSERT(!overlaps(l.button[a], l.game));
   ASSERT(!overlaps(l.dpad, l.game));
-  touch_layout(&l, 2400, 1080, (UiRect){132, 74, 2190, 922}, true, false, true, UI_W);
+  touch_layout(&l, 2400, 1080, (UiRect){132, 74, 2190, 922}, NULL, true, false, true, UI_W);
   ASSERT_EQ(l.game_px.h, 1080);                        // landscape: the full height
   ASSERT_EQ(l.game_px.w, 1200);
-  touch_layout(&l, 1000, 700, (UiRect){0, 0, 1000, 700}, false, false, true, UI_W);        // desktop window
+  touch_layout(&l, 1000, 700, (UiRect){0, 0, 1000, 700}, NULL, false, false, true, UI_W);        // desktop window
   ASSERT_EQ(l.game_px.w, 777);
   ASSERT_EQ(l.game_px.h, 700);
-  touch_layout(&l, 1000, 700, (UiRect){0, 0, 1000, 700}, false, false, false, UI_W);
+  touch_layout(&l, 1000, 700, (UiRect){0, 0, 1000, 700}, NULL, false, false, false, UI_W);
   ASSERT_EQ(l.game_px.w, 640);
   ASSERT_EQ(l.game_px.x % 4, 0);
 }
 
 static void touch_layout_takes_the_wide_picture(void) {
   TouchLayout l;
-  touch_layout(&l, 1280, 800, (UiRect){0, 0, 1280, 800}, false, true, true, UI_W_16_10);
+  touch_layout(&l, 1280, 800, (UiRect){0, 0, 1280, 800}, NULL, false, true, true, UI_W_16_10);
   ASSERT_EQ(l.game_px.x, 0); ASSERT_EQ(l.game_px.y, 0);
   ASSERT_EQ(l.game_px.w, 1280); ASSERT_EQ(l.game_px.h, 800);
-  touch_layout(&l, 1280, 800, (UiRect){0, 0, 1280, 800}, false, true, false, UI_W_16_10);
+  touch_layout(&l, 1280, 800, (UiRect){0, 0, 1280, 800}, NULL, false, true, false, UI_W_16_10);
   ASSERT_EQ(l.game_px.w, 1150); ASSERT_EQ(l.game_px.h, 720);
   TouchLayout narrow;
-  touch_layout(&narrow, 1080, 2400, (UiRect){78, 164, 924, 2152}, true, false, false, UI_W);
-  touch_layout(&l, 1080, 2400, (UiRect){78, 164, 924, 2152}, true, false, false, 256);
+  touch_layout(&narrow, 1080, 2400, (UiRect){78, 164, 924, 2152}, NULL, true, false, false, UI_W);
+  touch_layout(&l, 1080, 2400, (UiRect){78, 164, 924, 2152}, NULL, true, false, false, 256);
   ASSERT_EQ(l.scale, 6);                                // the controls stay as big as beside 160
   ASSERT_EQ(l.game_px.w, 1024);                         // 256 x 4 = 1024 of 1080
   ASSERT_EQ(l.game_px.x, 28);
@@ -639,25 +639,47 @@ static void touch_layout_takes_the_wide_picture(void) {
   ASSERT_EQ(l.button[ACT_A].w, narrow.button[ACT_A].w);
   for (int a = 0; a < ACTIONS; a++) if (l.button[a].w) ASSERT(!overlaps(l.button[a], l.game));
   ASSERT(!overlaps(l.dpad, l.game));
-  touch_layout(&l, 1080, 2400, (UiRect){78, 164, 924, 2152}, true, false, true, 256);
+  touch_layout(&l, 1080, 2400, (UiRect){78, 164, 924, 2152}, NULL, true, false, true, 256);
   ASSERT_EQ(l.scale, 6);
   ASSERT_EQ(l.game_px.w, 1080);                         // fill: the full width
   for (int a = 0; a < ACTIONS; a++) if (l.button[a].w) ASSERT(!overlaps(l.button[a], l.game));
-  touch_layout(&l, 2400, 1080, (UiRect){132, 74, 2190, 922}, true, false, false, 256);
+  touch_layout(&l, 2400, 1080, (UiRect){132, 74, 2190, 922}, NULL, true, false, false, 256);
   ASSERT_EQ(l.scale, 7);
   ASSERT_EQ(l.game_px.w, 1792);
-  touch_layout(&l, 1920, 1080, (UiRect){0, 0, 1920, 1080}, false, false, false, 256);
+  touch_layout(&l, 1920, 1080, (UiRect){0, 0, 1920, 1080}, NULL, false, false, false, 256);
   ASSERT_EQ(l.scale, 7);
   ASSERT_EQ(l.game_px.w, 1792);
   ASSERT(abs(l.game_px.x - (1920 - 1792) / 2) < l.scale);  // centred on the pixel grid
-  touch_layout(&l, 1920, 1080, (UiRect){0, 0, 1920, 1080}, false, false, true, 256);
+  touch_layout(&l, 1920, 1080, (UiRect){0, 0, 1920, 1080}, NULL, false, false, true, 256);
   ASSERT_EQ(l.game_px.w, 1920);                         // fill: 16:9 exactly fills 16:9
   ASSERT_EQ(l.game_px.h, 1080);
 }
 
+static void landscape_fill_uses_visible_pixels_and_keeps_controls_inset(void) {
+  TouchLayout l;
+  UiRect safe = {78, 0, 1764, 1080}, visible = {0, 0, 1920, 1080};
+  for (int overlay = 0; overlay <= 1; overlay++) {
+    touch_layout(&l, 1920, 1080, safe, &visible, overlay, 4, true, 256);
+    ASSERT_EQ(l.game_px.x, 0); ASSERT_EQ(l.game_px.y, 0);
+    ASSERT_EQ(l.game_px.w, 1920); ASSERT_EQ(l.game_px.h, 1080);
+    if (overlay) {
+      ASSERT(l.dpad.x * l.scale >= safe.x);
+      ASSERT((l.button[ACT_PAUSE].x + l.button[ACT_PAUSE].w) * l.scale <= safe.x + safe.w);
+    }
+    touch_layout(&l, 1920, 1080, safe, &visible, overlay, 4, true, UI_W_16_10);
+    ASSERT_EQ(l.game_px.x, 96); ASSERT_EQ(l.game_px.y, 0);
+    ASSERT_EQ(l.game_px.w, 1728); ASSERT_EQ(l.game_px.h, 1080);
+  }
+  // A real cutout on the left still bounds the picture.
+  visible = (UiRect){112, 0, 1808, 1080};
+  touch_layout(&l, 1920, 1080, (UiRect){112, 0, 1730, 1080}, &visible, false, 0, true, 256);
+  ASSERT_EQ(l.game_px.x, 112); ASSERT_EQ(l.game_px.w, 1808);
+  ASSERT_EQ(l.game_px.y, 31); ASSERT_EQ(l.game_px.h, 1017);
+}
+
 static void touch_hits_each_control(void) {
   TouchLayout l;
-  touch_layout(&l, 1080, 2400, (UiRect){0, 0, 1080, 2400}, true, 4, false, UI_W);
+  touch_layout(&l, 1080, 2400, (UiRect){0, 0, 1080, 2400}, NULL, true, 4, false, UI_W);
   float x, y;
   for (int a = 0; a < ACTIONS; a++) {
     bool shown = touch_point(&l, (Action)a, &x, &y);
@@ -669,7 +691,7 @@ static void touch_hits_each_control(void) {
   ASSERT_EQ(touch_hit(&l, cx - r * 0.7f, cy + r * 0.2f), 1u << ACT_LEFT);
   ASSERT_EQ(touch_hit(&l, cx, cy), 0);                 // the centre is a dead zone
   ASSERT_EQ(touch_hit(&l, l.game.x + 80, l.game.y + 72), 0);
-  touch_layout(&l, 1080, 2400, (UiRect){0, 0, 1080, 2400}, true, false, false, UI_W);
+  touch_layout(&l, 1080, 2400, (UiRect){0, 0, 1080, 2400}, NULL, true, false, false, UI_W);
   ASSERT(!touch_point(&l, ACT_ITEM_X, &x, &y));
 }
 
@@ -956,6 +978,7 @@ int main(void) {
   RUN(conflict_picks_a_side);
   RUN(touch_fill_scales_past_whole_pixels);
   RUN(touch_layout_takes_the_wide_picture);
+  RUN(landscape_fill_uses_visible_pixels_and_keeps_controls_inset);
   RUN(touch_hits_each_control);
   return 0;
 }

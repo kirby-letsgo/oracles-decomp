@@ -18,11 +18,12 @@ typedef struct {
   UiRect button[ACTIONS];   // A, B, Start, Select, Pause, Fast, Item X/Y; w == 0 when not shown
 } TouchLayout;
 
-// safe: the part of the screen not under notches or system bars, in screen pixels.
+// safe includes the insets for touch controls. For landscape widescreen Fill on Android,
+// visible supplies the picture's unobstructed rectangle, including transparent gesture strips.
 // Without the overlay the game is centred at the largest whole scale (fill: the largest scale). In portrait the game sits at
 // the top and the controls fill the space below; in landscape they sit at its sides.
 // pic_w: the picture's width in game pixels (160, or 256 in widescreen).
-void touch_layout(TouchLayout *l, int screen_w, int screen_h, UiRect safe, bool overlay, int item_buttons, bool fill, int pic_w);
+void touch_layout(TouchLayout *l, int screen_w, int screen_h, UiRect safe, const UiRect *visible, bool overlay, int item_buttons, bool fill, int pic_w);
 // Fit item panels between the game and the touch controls, inside the safe area.
 // Panel sizes and destinations are in screen pixels.
 bool touch_item_margins(const TouchLayout *l, UiRect safe, int width, int height, UiRect slots[2]);

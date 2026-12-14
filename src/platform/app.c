@@ -43,6 +43,21 @@
 #ifdef __ANDROID__
 #include <jni.h>
 
+// Insets arrive on Android's UI thread, while layout runs on the game thread.
+static SDL_SpinLock picture_insets_lock;
+static struct { int left, top, right, bottom; } picture_insets = {.left = -1};
+
+JNIEXPORT void JNICALL Java_org_oracles_OraclesActivity_setPictureInsets(JNIEnv *env, jclass cls,
+    jint left, jint top, jint right, jint bottom) {
+  (void)env; (void)cls;
+  SDL_LockSpinlock(&picture_insets_lock);
+  picture_insets.left = left;
+  picture_insets.top = top;
+  picture_insets.right = right;
+  picture_insets.bottom = bottom;
+  SDL_UnlockSpinlock(&picture_insets_lock);
+}
+
 JNIEXPORT void JNICALL Java_org_oracles_OraclesActivity_controllerBack(JNIEnv *env, jclass cls, jboolean down) {
   SDL_Event ev = {0};
   ev.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
@@ -971,7 +986,18 @@ static SDL_Rect update_frame_layout(SDL_Renderer *ren, int pic_w) {
   SDL_GetCurrentRenderOutputSize(ren, &w, &h);
   SDL_Rect safe = {0, 0, w, h};
   SDL_GetRenderSafeArea(ren, &safe);
-  touch_layout(&layout, w, h, (UiRect){safe.x, safe.y, safe.w, safe.h}, touch_on, settings.holdable_items - 2, settings.fill, pic_w);
+  const UiRect *visible = NULL;
+#ifdef __ANDROID__
+  UiRect picture;
+  if (settings.fill && w > h && pic_w > FB_W) {
+    SDL_LockSpinlock(&picture_insets_lock);
+    picture = (UiRect){picture_insets.left, picture_insets.top, w - picture_insets.left - picture_insets.right,
+                       h - picture_insets.top - picture_insets.bottom};
+    SDL_UnlockSpinlock(&picture_insets_lock);
+    if (picture.x >= 0 && picture.w > 0 && picture.h > 0) visible = &picture;
+  }
+#endif
+  touch_layout(&layout, w, h, (UiRect){safe.x, safe.y, safe.w, safe.h}, visible, touch_on, settings.holdable_items - 2, settings.fill, pic_w);
   static int logged_w, logged_h, logged_scale;
   if (w != logged_w || h != logged_h || layout.scale != logged_scale) {
     fprintf(stderr, "screen %dx%d, safe area %d,%d %dx%d, scale %d\n", w, h, safe.x, safe.y, safe.w, safe.h, layout.scale);
