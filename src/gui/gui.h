@@ -69,3 +69,7 @@ void gui_label(const char *s, float cx, float cy, float size, UiColor c, uint8_t
 SDL_Renderer *gui_renderer(void);
 // key: a small slot number for the cache; stamp changes when the pixels do
 SDL_Texture *gui_image(int key, const uint8_t *rgb, int w, int h, uint32_t stamp);
+
+// The second SDL window shares the game's font metrics and owns its textures.
+void gui_companion_label(SDL_Renderer *target, const char *s, float x, float cy, int size, int rgb, bool centered);
+void gui_companion_close(void);

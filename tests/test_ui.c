@@ -139,6 +139,8 @@ static void pause_menu_skips_disabled_items(void) {
   ASSERT_EQ(pause_press(&m, UI_ACCEPT, &picked), MENU_PICK);
   ASSERT_EQ(picked, PAUSE_CHEATS);
   pause_press(&m, UI_DOWN, &picked);
+  ASSERT_EQ(m.sel, PAUSE_ACHIEVEMENTS);
+  pause_press(&m, UI_DOWN, &picked);
   ASSERT_EQ(m.sel, PAUSE_QUIT);
   pause_open(&m, true, true);
   pause_press(&m, UI_DOWN, &picked);
@@ -304,6 +306,10 @@ static void settings_menu_changes_values(void) {
   ASSERT_EQ(m.sel, SET_SYNC);
   ASSERT_EQ(settings_press(&m, &s, UI_ACCEPT, &row), MENU_PICK);
   ASSERT_EQ(row, SET_SYNC);
+  settings_press(&m, &s, UI_UP, &row);
+  ASSERT_EQ(m.sel, SET_ACHIEVEMENTS);
+  ASSERT_EQ(settings_press(&m, &s, UI_ACCEPT, &row), MENU_PICK);
+  ASSERT_EQ(row, SET_ACHIEVEMENTS);
   settings_press(&m, &s, UI_UP, &row);
   ASSERT_EQ(m.sel, SET_PAD_STYLE);
   settings_press(&m, &s, UI_UP, &row);

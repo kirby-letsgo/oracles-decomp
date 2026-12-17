@@ -19,6 +19,7 @@
 #include "hw/render.h"
 #include "platform/setup.h"
 #include "platform/archive.h"
+#include "platform/achievements.h"
 #include "platform/error_log.h"
 #include "platform/window.h"
 #include "platform/png.h"
@@ -185,6 +186,8 @@ static bool extract(const char *rom_path, const char *cache, char *game_out, cha
   if (!game) { snprintf(err, err_size, "NOT AN ORACLES ROM"); free(rom); return false; }
   char hex[41];
   sha1_hex(rom, n, hex);
+  char hash[33] = "";
+  ra_hash(hash, rom, n);
   uint8_t *tab = cyctab_alloc(rom, n);
   size_t zeroed = assets_zero_code(rom, n);
   char dir[1024], path[1200];
@@ -195,7 +198,7 @@ static bool extract(const char *rom_path, const char *cache, char *game_out, cha
   snprintf(path, sizeof path, "%s/cyctab.bin", dir);
   ok = ok && write_file(path, tab, n);
   char manifest[512];
-  snprintf(manifest, sizeof manifest, "oracles-assets %d\ngame %s\nregion %s\nrom_sha1 %s\nsize %zu\ncode_bytes_zeroed %zu\n", ASSETS_VERSION, is_ages(game) ? "ages" : "seasons", strchr(game, '-') ? "eu" : "us", hex, n, zeroed);
+  snprintf(manifest, sizeof manifest, "oracles-assets %d\ngame %s\nregion %s\nrom_sha1 %s\nsize %zu\ncode_bytes_zeroed %zu\nra_hash %s\n", ASSETS_VERSION, is_ages(game) ? "ages" : "seasons", strchr(game, '-') ? "eu" : "us", hex, n, zeroed, hash);
   snprintf(path, sizeof path, "%s/manifest.txt", dir);
   ok = ok && write_file(path, manifest, strlen(manifest));
   if (ok) fprintf(stderr, "extracted %s: %zu code bytes zeroed, cache %s\n", game, zeroed, dir);
@@ -443,11 +446,11 @@ static void migrate_state(const char *dir) {
 }
 
 // Saving over a slot keeps what was there as state_N.undo (and its thumbnail), until the next save.
+static const char *const slot_extensions[] = {"", ".thumb", ".ra"};
 static void slot_keep_undo(const char *dir, int slot) {
   char from[1300], to[1300];
-  for (int k = 0; k < 2; k++) {
-    const char *ext = k ? ".thumb" : "";
-    slot_path(from, sizeof from, dir, slot, ext);
+  for (size_t k = 0; k < SDL_arraysize(slot_extensions); k++) {
+    slot_path(from, sizeof from, dir, slot, slot_extensions[k]);
     snprintf(to, sizeof to, "%s.undo", from);
     SDL_RemovePath(to);
     if (file_exists(from)) SDL_RenamePath(from, to);
@@ -459,8 +462,8 @@ static void slot_keep_undo(const char *dir, int slot) {
 static bool slot_undo(const char *dir, int slot) {
   char from[1300], to[1300];
   bool ok = true;
-  for (int k = 0; k < 2; k++) {
-    slot_path(to, sizeof to, dir, slot, k ? ".thumb" : "");
+  for (size_t k = 0; k < SDL_arraysize(slot_extensions); k++) {
+    slot_path(to, sizeof to, dir, slot, slot_extensions[k]);
     snprintf(from, sizeof from, "%s.undo", to);
     SDL_RemovePath(to);
     if (file_exists(from)) ok = SDL_RenamePath(from, to) && ok;
@@ -476,6 +479,7 @@ static bool slot_save(GB *gb, const char *dir, int slot, const uint8_t *rgb) {
   slot_path(path, sizeof path, dir, slot, "");
   if (slot != SLOT_AUTO) slot_keep_undo(dir, slot);
   if (!oracles_save_boot_state(gb, path)) return false;
+  ra_save(path);
   slot_path(path, sizeof path, dir, slot, ".thumb");
   write_file(path, rgb, FB_W * FB_H * 3);
   return true;
@@ -486,6 +490,7 @@ static bool slot_load(GB *gb, const char *dir, int slot) {
   slot_path(path, sizeof path, dir, slot, "");
   if (!oracles_load_boot_state(gb, path)) return false;
   fibers_reset(gb);
+  ra_restore(path);
   wide_npcs_reset();
   return true;
 }
@@ -687,15 +692,22 @@ static void fit_window_to_picture(SDL_Window *win) {
 static float volume_gain(bool muted) { return muted ? 0.0f : settings.volume / 10.0f; }
 
 // A message shown over the screen for two seconds (state saved, item set, ...).
-static char toast[40];
+static char toast[160];
+static uint32_t toast_badge;
 static uint64_t toast_until;
 static const char *toast_action;            // the message's button (Undo, Restart), or NULL
 static bool undo_tapped, restart_tapped;
 static void show_status(const char *msg) {
+  toast_badge = 0;
   snprintf(toast, sizeof toast, "%s", msg);
   toast_until = SDL_GetTicks() + 2000;
   toast_action = NULL;
   undo_tapped = false;
+}
+
+static void achievement_status(const char *msg, uint32_t badge) {
+  show_status(msg);
+  toast_badge = badge;
 }
 
 // While set, the wait shown over everything (a sync the player has to wait for); it replaces the message.
@@ -860,7 +872,15 @@ static void touch_event(const SDL_Event *ev) {
 // Every loop polls through here, so the touch state sees each event once.
 static bool poll_event(SDL_Event *ev) {
   for (;;) {
-    if (!SDL_PollEvent(ev)) return false;
+    if (!SDL_PollEvent(ev)) {
+      ra_poll();
+#ifdef __ANDROID__
+      companion_achievements();
+#else
+      desktop_companion_tick();
+#endif
+      return false;
+    }
 #ifndef __ANDROID__
     if (desktop_companion_event(ev)) {
       if (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
@@ -1081,7 +1101,7 @@ static void present_frame(SDL_Renderer *ren, const uint8_t *rgb, int pic_w, SDL_
     if (ui_layer) ui_layer(&f);
     else gui_begin(gui_display_scale());
     if (waiting) gui_wait(waiting, SDL_GetTicks(), &gui_t, &f);
-    else if (toast_on && gui_toast(toast, toast_action, &gui_t, &f)) {
+    else if (toast_on && gui_toast(toast, toast_action, toast_badge ? ra_badge_texture(ren, toast_badge, true) : NULL, &gui_t, &f)) {
       if (toast_action && !strcmp(toast_action, "Restart")) { restart_tapped = true; SDL_PushEvent(&(SDL_Event){.type = SDL_EVENT_QUIT}); }
       else undo_tapped = true;
     }
@@ -1718,6 +1738,61 @@ static void push_settings_tap(const GuiSettingsTap *tap) {
   else if (tap->row >= 0) push_button(tap->button);
 }
 
+static AchievementMenu achievement_menu;
+
+static void achievement_layer(const GuiFrame *f) {
+  achievement_menu.tap = gui_achievements(&achievement_menu, &gui_t, f);
+}
+
+static bool run_achievements(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const uint8_t *rgb, bool account) {
+  UiScope was = ui_enter(achievement_layer, true);
+  AchievementMenu *m = &achievement_menu;
+  *m = (AchievementMenu){.account = account, .input.editing = -1, .tap = GUI_NONE, .renderer = ren};
+  bool quit = false, done = false;
+  while (!done && !quit) {
+    test_keys();
+    SDL_Event ev;
+    while (poll_event(&ev)) {
+      if (ev.type == SDL_EVENT_QUIT) { quit = true; break; }
+      if (ra_input(&m->input, win, &ev)) {
+        m->sel = SDL_max(0, m->input.editing);
+        continue;
+      }
+      UiButton b;
+      if (!menu_button(&ev, &b) || (ev.type == SDL_EVENT_KEY_DOWN && ev.key.repeat)) continue;
+      bool signed_in = ra_username() != NULL;
+      int count = !signed_in ? 3 : account ? 1 : ra_list()->count;
+      if (b == UI_BACK) { done = true; break; }
+      if (ra_busy()) continue;
+      if (b == UI_UP || b == UI_DOWN) {
+        ra_edit(&m->input, win, -1);
+        if (count) m->sel = (m->sel + (b == UI_DOWN ? 1 : count-1)) % count;
+      } else if (b == UI_ACCEPT) {
+        if (!signed_in && m->sel < 2) ra_edit(&m->input, win, m->sel);
+        else if (!signed_in) {
+          ra_submit(&m->input, win);
+          m->sel = SDL_max(0, m->input.editing);
+        } else if (account) ra_logout();
+        else if (ra_can_retry()) ra_retry();
+      }
+    }
+    if (quit || done) break;
+    if ((ra_busy() || ra_username()) && m->input.editing >= 0) {
+      ra_edit(&m->input, win, -1);
+      SDL_memset(&m->input, 0, sizeof m->input);
+      m->input.editing = -1;
+    }
+    present(ren, tex, rgb);
+    if (m->tap == GUI_BACK) push_button(UI_BACK);
+    else if (m->tap >= 0) { m->sel = m->tap; push_button(UI_ACCEPT); }
+    oracles_frame_wait();
+  }
+  ra_edit(&m->input, win, -1);
+  SDL_memset(m, 0, sizeof *m);
+  ui_leave(was);
+  return !quit;
+}
+
 static bool run_settings_page(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const uint8_t *game_rgb, SDL_AudioStream *audio) {
   SettingsMenu m;
   settings_menu_open(&m, ON_PHONE);
@@ -1740,6 +1815,7 @@ static bool run_settings_page(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
       if (a == MENU_BACK) { settings_store(); return true; }
       if (a == MENU_PICK && row == SET_MODS && !run_mods(win, ren, tex, game_rgb)) return false;
       if (a == MENU_PICK && row == SET_CONTROLS && !run_controls(win, ren, tex, game_rgb)) return false;
+      if (a == MENU_PICK && row == SET_ACHIEVEMENTS && !run_achievements(win, ren, tex, game_rgb, true)) return false;
       if (a == MENU_PICK && row == SET_SYNC && !run_sync(win, ren, tex, game_rgb)) return false;
       if (a == MENU_PICK && row == SET_VERSION) update_open(ren, tex, game_rgb);
       if (a == MENU_PICK && row == SET_ERROR_LOG) copy_error_log();
@@ -2250,6 +2326,7 @@ static bool run_home(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, const
         if (settings.portable != was_portable) portable_switched();
         if (sa == MENU_PICK && row == SET_MODS && !run_mods(win, ren, tex, NULL)) return false;
         if (sa == MENU_PICK && row == SET_CONTROLS && !run_controls(win, ren, tex, NULL)) return false;
+        if (sa == MENU_PICK && row == SET_ACHIEVEMENTS && !run_achievements(win, ren, tex, NULL, true)) return false;
         if (sa == MENU_PICK && row == SET_SYNC) {
           if (!run_sync(win, ren, tex, NULL)) return false;
           home_scan(&h, cache);
@@ -2468,7 +2545,7 @@ static bool SDLCALL on_app_event(void *data, SDL_Event *ev) {
     static int16_t samples[APU_RING * 2];
     release_item_buttons(gb);
     live_joy = 0;
-    for (int i = 0; i < PARK_TIMEOUT && !gb->hung && !threads_parked(gb); i++) { features_frame(gb); gb_run_frame(gb); (*session.frames)++; }
+    for (int i = 0; i < PARK_TIMEOUT && !gb->hung && !threads_parked(gb); i++) { features_frame(gb); gb_run_frame(gb); ra_frame(); (*session.frames)++; }
     if (gb->hung) return true;
     apu_read_samples(&gb->apu, samples, APU_RING);
     *session.parked = threads_parked(gb);
@@ -2541,6 +2618,7 @@ static bool run_cheats(GB *gb, SDL_Window *win, SDL_Renderer *ren, SDL_Texture *
         cheats_ui.sel = harp_row;
       } else if (b == UI_ACCEPT) {
         if (cheats_ui.tunes) {
+          ra_cheated();
           cheat_apply(gb, CHEAT_HARP, cheats_ui.sel + 1);
           cheats_ui.tunes = false;
           cheats_ui.sel = harp_row;
@@ -2551,7 +2629,10 @@ static bool run_cheats(GB *gb, SDL_Window *win, SDL_Renderer *ren, SDL_Texture *
             cheats_ui.tunes = true;
             int song = W8(wSelectedHarpSong);
             cheats_ui.sel = song >= 1 && song <= HARP_TUNES ? song - 1 : 0;
-          } else cheat_apply(gb, cheat, 0);
+          } else if (cheat_row(gb, cheat).available) {
+            ra_cheated();
+            cheat_apply(gb, cheat, 0);
+          }
         }
       }
     }
@@ -2657,6 +2738,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
   GameMode mode = MODE_PLAY;
   GameEnd end = GAME_QUIT;
   BootDriver boot = {gs->start_file >= 0 ? BOOT_TO_FILE_SELECT : BOOT_OFF, gs->start_file, gs->open_file, 0};
+  ra_start(gb, dir);
   if (gs->start_file == LAUNCH_RESUME || gs->start_file == LAUNCH_SLOTS) {
     int slot = gs->start_file == LAUNCH_RESUME ? SLOT_AUTO : gs->start_slot;
     if (!slot_load(gb, dir, slot)) {
@@ -2727,6 +2809,8 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
             show_status(ok ? msg : "Couldn't load the state");
             if (ok) { mode = MODE_PLAY; if (audio) SDL_ResumeAudioStreamDevice(audio); }
           }
+        } else if (a == MENU_PICK && item == PAUSE_ACHIEVEMENTS) {
+          if (!run_achievements(win, ren, tex, paused_rgb, false)) { end = GAME_QUIT; running = false; if (parked) slot_save(gb, dir, SLOT_AUTO, paused_rgb); }
         } else if (a == MENU_PICK && item == PAUSE_CHEATS) {
           if (!run_cheats(gb, win, ren, tex, paused_rgb)) { end = GAME_QUIT; running = false; if (parked) slot_save(gb, dir, SLOT_AUTO, paused_rgb); }
         } else if (a == MENU_PICK && item == PAUSE_SETTINGS) {
@@ -2850,7 +2934,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
     }
     if (boot.phase != BOOT_OFF && boot.phase != BOOT_LANGUAGE) {
       // fast-forward the logos and menus, silently
-      for (int i = 0; i < 8 && !gb->hung && boot.phase != BOOT_OFF && boot.phase != BOOT_LANGUAGE; i++) { live_joy = boot_input(gb, &boot, frames); features_frame(gb); gb_run_frame(gb); frames++; }
+      for (int i = 0; i < 8 && !gb->hung && boot.phase != BOOT_OFF && boot.phase != BOOT_LANGUAGE; i++) { live_joy = boot_input(gb, &boot, frames); features_frame(gb); gb_run_frame(gb); ra_frame(); frames++; }
       if (boot.phase == BOOT_OFF) { live_joy = 0; fprintf(stderr, "boot into file %d done at frame %llu\n", boot.file + 1, (unsigned long long)frames); }
       apu_read_samples(&gb->apu, samples, APU_RING);
     } else if (fast && mode == MODE_PLAY) {
@@ -2862,14 +2946,14 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
       if ((int64_t)(now - ff_due) > FF_MAX_LAG_NS) ff_due = now;
       if ((int64_t)(ff_due - now) > 0) { SDL_Delay(1); continue; }
       while (!gb->hung && (int64_t)(now - ff_due) >= 0) {
-        features_frame(gb); gb_run_frame(gb); frames++; ff_due += GB_FRAME_NS / settings.ff_speed;
+        features_frame(gb); gb_run_frame(gb); ra_frame(); frames++; ff_due += GB_FRAME_NS / settings.ff_speed;
         uint32_t n = apu_read_samples(&gb->apu, samples, APU_RING);
         if (audio && SDL_GetAudioStreamQueued(audio) <= AUDIO_TARGET_BYTES * ff_ratio) SDL_PutAudioStreamData(audio, samples, n * 4);
       }
       oracles_frame_wait();
     } else {
       if (mode == MODE_PLAY && audio && SDL_GetAudioStreamQueued(audio) > AUDIO_TARGET_BYTES) { SDL_Delay(1); continue; }
-      features_frame(gb); gb_run_frame(gb);
+      features_frame(gb); gb_run_frame(gb); ra_frame();
       frames++;
     }
     // A stopped frame may have no sample and must never reach autosave or rendering.
@@ -2922,6 +3006,7 @@ static GameEnd run_game(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex, co
     if (frames % 600 == 0) save_sram(gb, sav);
     if (gs->max_frames && frames >= gs->max_frames) running = false;
   }
+  ra_end();
   companion_clear();
   if (gb->hung) {
     write_crash_log(gb, dir, gs->game, ages, frames);
@@ -3029,6 +3114,7 @@ int main(int argc, char **argv) {
   snprintf(settings_path, sizeof settings_path, "%ssettings.ini", cache);
   snprintf(app_cache, sizeof app_cache, "%s", cache);
   sync_config_load(&sync_cfg, cache);
+  ra_init(cache, achievement_status);
   settings_reload(win);
   update_start();
   if (settings.widescreen && !file_exists(window_size)) fit_window_to_picture(win);
@@ -3091,6 +3177,7 @@ int main(int argc, char **argv) {
     gs.start_file = LAUNCH_TITLE;
     gs.open_file = false;
   }
+  ra_shutdown();
   if (!sync_wait(20000)) fprintf(stderr, "sync still running at exit\n");
   mods_shutdown();
 #ifndef __ANDROID__

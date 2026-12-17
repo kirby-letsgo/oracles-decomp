@@ -170,7 +170,18 @@ public class OraclesActivity extends SDLActivity implements DisplayManager.Displ
         restoreGameSurface();
         external.removeAllViews();
         CompanionScreen companion = new CompanionScreen(swapScreens ? this : presentation.getContext(),
-                selectedTab, selected -> selectedTab = selected);
+                selectedTab, selected -> selectedTab = selected, editing -> {
+                    if (presentation == null) return;
+                    if (localCompanion != null) {
+                        localCompanion.setDescendantFocusability(editing
+                                ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                        if (!editing) localCompanion.requestFocus();
+                    } else if (editing) {
+                        presentation.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                    } else {
+                        presentation.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                    }
+                });
         if (swapScreens) {
             localCompanion = companion;
             mLayout.removeView(mSurface);

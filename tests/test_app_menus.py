@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as cache:
     r = subprocess.run([app, rom, '--cache', cache, '--frames', '1'], env=env, capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     keys = ('200:Escape,210:Down,220:X,230:X,240:Z,300:Escape,310:Down,320:Down,330:X,340:X,'
-            '360:Escape,370:Up,380:Up,385:Up,390:X,392:Left,394:Down,396:X,' + ','.join(f'{t}:Down' for t in range(400, 413)) + ',413:X,'
+            '360:Escape,370:Up,380:Up,385:Up,388:Up,390:X,392:Left,394:Down,396:X,' + ','.join(f'{t}:Down' for t in range(400, 413)) + ',413:X,'
             '414:Down,416:Down,418:Down,420:Down,422:X,424:S,426:Z,428:Z,430:Z,'
             '460:Escape,470:Up,480:X,520:Z')
     r = subprocess.run([app, '--game', 'seasons', '--cache', cache], env=dict(env, ORACLES_TEST_KEYS=keys, ORACLES_TEST_HAPTICS='1'), capture_output=True, text=True, timeout=120)
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as cache:
     # menu, slot 2's row starts the game from that state; quit with the keyboard from the pause menu
     # B once the game is running: the main menu was the last menu drawn, and its rows must not go on
     # claiming fingers meant for the controls under where they were
-    keys = ('200:#PAUSE,215:^Pause.4,228:^Cheat.0,240:^Back,255:^Pause.1,280:^Slot.1,310:^Pause.5,345:^Home.2,390:#B,'
+    keys = ('200:#PAUSE,215:^Pause.4,228:^Cheat.0,240:^Back,255:^Pause.1,280:^Slot.1,310:^Pause.6,345:^Home.2,390:#B,'
             '420:Escape,440:Up,460:X,500:Z')
     r = subprocess.run([app, '--game', 'seasons', '--cache', cache], env=dict(env, ORACLES_TOUCH='1', ORACLES_TEST_KEYS=keys, ORACLES_TEST_HAPTICS='1'), capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as cache:
     # brings back the state that was there
     before = open(os.path.join(d, 'state_2'), 'rb').read()
     keys = ('200:#PAUSE,230:^Pause.1,260:^Slot.2,290:^Undo,'
-            '330:^Pause.1,360:^Slot.1,390:^Undo,430:^Pause.5,470:Z')
+            '330:^Pause.1,360:^Slot.1,390:^Undo,430:^Pause.6,470:Z')
     r = subprocess.run([app, '--game', 'seasons', '--cache', cache], env=dict(env, ORACLES_TOUCH='1', ORACLES_TEST_KEYS=keys), capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     assert 'test tap: no' not in r.stderr, r.stderr
@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as cache:
     assert open(os.path.join(d, 'state_2'), 'rb').read() == before, 'undo did not bring slot 2 back'
     # Vibration off: the same touches give no tick
     with open(os.path.join(cache, 'settings.ini'), 'a') as f: f.write('haptics=off\n')
-    keys = '200:#PAUSE,230:^Pause.0,300:#PAUSE,330:^Pause.5,370:Z'
+    keys = '200:#PAUSE,230:^Pause.0,300:#PAUSE,330:^Pause.6,370:Z'
     r = subprocess.run([app, '--game', 'seasons', '--cache', cache], env=dict(env, ORACLES_TOUCH='1', ORACLES_TEST_KEYS=keys, ORACLES_TEST_HAPTICS='1'), capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     assert 'test tap: no' not in r.stderr, r.stderr

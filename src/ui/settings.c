@@ -34,7 +34,7 @@ void settings_default(Settings *s) {
   s->dual_screen = false;
   s->companion_theme = COMPANION_FOREST;
   s->companion_color = 0x283850;
-  s->companion_inventory = s->companion_map = true;
+  s->companion_inventory = s->companion_map = s->companion_achievements = true;
   s->swap_screens = false;
   s->haptics = true;
   s->essence_tracker = false;
@@ -81,6 +81,7 @@ void settings_parse(Settings *s, const char *text) {
       else if (!strcmp(key, "companion_color") && strlen(value) == 6 &&
                strspn(value, "0123456789abcdefABCDEF") == 6) s->companion_color = (unsigned)strtoul(value, NULL, 16);
       else if (!strcmp(key, "companion_inventory") && (!strcmp(value, "on") || !strcmp(value, "off"))) s->companion_inventory = !strcmp(value, "on");
+      else if (!strcmp(key, "companion_achievements") && (!strcmp(value, "on") || !strcmp(value, "off"))) s->companion_achievements = !strcmp(value, "on");
       else if (!strcmp(key, "companion_map") && (!strcmp(value, "on") || !strcmp(value, "off"))) s->companion_map = !strcmp(value, "on");
       else if (!strcmp(key, "haptics")) s->haptics = !strcmp(value, "on");
       else if (!strcmp(key, "filter")) {
@@ -105,8 +106,8 @@ int settings_format(const Settings *s, char *out, size_t size) {
   if (n < (int)size) n += snprintf(out + n, size - n, "d1_randomizer=%s\n", s->d1_randomizer ? "on" : "off");
   if (n < (int)size) n += snprintf(out + n, size - n, "essence_tracker=%s\n", s->essence_tracker ? "on" : "off");
   if (n < (int)size) n += bindings_format(&s->bindings, out + n, size - n);
-  if (n < (int)size) n += snprintf(out + n, size - n, "companion_theme=%s\ncompanion_color=%06X\ncompanion_inventory=%s\ncompanion_map=%s\n",
-      theme_keys[s->companion_theme], s->companion_color, s->companion_inventory ? "on" : "off", s->companion_map ? "on" : "off");
+  if (n < (int)size) n += snprintf(out + n, size - n, "companion_theme=%s\ncompanion_color=%06X\ncompanion_inventory=%s\ncompanion_map=%s\ncompanion_achievements=%s\n",
+      theme_keys[s->companion_theme], s->companion_color, s->companion_inventory ? "on" : "off", s->companion_map ? "on" : "off", s->companion_achievements ? "on" : "off");
   return n;
 }
 
@@ -137,7 +138,7 @@ MenuAction settings_press(SettingsMenu *m, Settings *s, UiButton b, SettingsRow 
   case UI_DOWN: step(m, s, 1); return MENU_NONE;
   case UI_BACK: return MENU_BACK;
   case UI_ACCEPT:
-    if (m->sel == SET_MODS || m->sel == SET_CONTROLS || m->sel == SET_SYNC || (m->sel == SET_VERSION && s->update[0]) || (m->sel == SET_ERROR_LOG && s->error_log)) { *picked = m->sel; return MENU_PICK; }
+    if (m->sel == SET_MODS || m->sel == SET_CONTROLS || m->sel == SET_ACHIEVEMENTS || m->sel == SET_SYNC || (m->sel == SET_VERSION && s->update[0]) || (m->sel == SET_ERROR_LOG && s->error_log)) { *picked = m->sel; return MENU_PICK; }
     dir = 1;
     break;
   default: break;

@@ -16,22 +16,40 @@ import android.widget.ScrollView;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
+import android.text.InputType;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import java.nio.charset.StandardCharsets;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ImageView;
 
 final class CompanionScreen extends FrameLayout {
     interface SelectionListener { void selected(int tab); }
 
+    interface TypingListener { void editing(boolean active); }
+    private final TypingListener typing;
+    private boolean editing;
+    private EditText passwordField;
     private final SelectionListener listener;
-    private static final int INVENTORY = 0, MAP = 1, GUIDE = 2, SETTINGS = 3;
-    private static final String[] TAB_NAMES = {"Inventory", "Map", "Guide"};
+    private final Typeface menuFont;
+    private static final int INVENTORY = 0, MAP = 1, GUIDE = 2, ACHIEVEMENTS = 3, SETTINGS = 4;
+    private static final String[] TAB_NAMES = {"Inventory", "Map", "Guide", "Achievements"};
     private static final String[] THEME_NAMES = {"Parchment", "Forest", "Black", "Custom"};
     private static final int[] BACKGROUNDS = {0xfff1e6be, 0xff19261f, 0xff000000};
     private final SharedPreferences preferences;
-    private final Button[] tabButtons = new Button[4];
+    private final Button[] tabButtons = new Button[SETTINGS + 1];
     private static final int CUSTOM = 3;
     private int theme, visibleTabs, customColor;
-    private ScrollView settingsPage;
+    private ScrollView settingsPage, awardPage;
+    private LinearLayout awardRows;
+    private int awardRevision;
+    private static native String[] achievements(int revision);
+    private static native int[] achievementBadge(int revision, int index);
+    private ImageView[] badgeViews = new ImageView[0];
+    private static native boolean signIn(byte[] name, byte[] password);
+    private static native void retryAchievements();
     private final LinearLayout container;
     private int tab;
     private WalkthroughView guide;
@@ -78,7 +96,10 @@ final class CompanionScreen extends FrameLayout {
     private final Handler handler = new Handler(android.os.Looper.getMainLooper());
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (tab == GUIDE) {
+            if (tab == ACHIEVEMENTS) {
+                renderAchievements();
+                updateBadges();
+            } else if (tab == GUIDE) {
                 int game = guideGame();
                 if (game != currentGuideGame) {
                     currentGuideGame = game;
@@ -117,6 +138,7 @@ final class CompanionScreen extends FrameLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
+        stopTyping();
         handler.removeCallbacks(poll);
         handler.removeCallbacks(endFlash);
         flashedSlot = -1;
@@ -124,10 +146,13 @@ final class CompanionScreen extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
-    CompanionScreen(Context context, int tab, SelectionListener listener) {
+    CompanionScreen(Context context, int tab, SelectionListener listener, TypingListener typing) {
         super(context);
+        this.typing = typing;
+        menuFont = Typeface.createFromAsset(context.getAssets(), "VT323-Regular.ttf");
         preferences = context.getSharedPreferences("companion", Context.MODE_PRIVATE);
         visibleTabs = preferences.getInt("visibleTabs", 7) & 7;
+        if (preferences.getBoolean("showAwards", true)) visibleTabs |= 1 << ACHIEVEMENTS;
         theme = preferences.getInt("theme", 0);
         customColor = preferences.getInt("customColor", 0xff283850) | 0xff000000;
         if (theme < 0 || theme >= THEME_NAMES.length) theme = 0;
@@ -152,7 +177,7 @@ final class CompanionScreen extends FrameLayout {
         page.setGravity(Gravity.CENTER);
         page.setTextColor(0xff283c34);
         page.setTextSize(28);
-        page.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        page.setTypeface(menuFont);
         root.addView(page);
         mapImage = new CompanionMapView(context);
         root.addView(mapImage, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -172,6 +197,12 @@ final class CompanionScreen extends FrameLayout {
         libraryBack.setText("‹  Walkthrough library");
         libraryBack.setOnClickListener(v -> { manualGuide = 0; render(); });
         root.addView(libraryBack);
+        awardPage = new ScrollView(context);
+        awardRows = new LinearLayout(context);
+        awardRows.setOrientation(LinearLayout.VERTICAL);
+        awardRows.setPadding(dp(16), 0, dp(16), dp(16));
+        awardPage.addView(awardRows);
+        root.addView(awardPage, new LinearLayout.LayoutParams(-1, 0, 1));
         settingsPage = new ScrollView(context);
         root.addView(settingsPage, new LinearLayout.LayoutParams(-1, 0, 1));
         addView(root);
@@ -196,9 +227,9 @@ final class CompanionScreen extends FrameLayout {
         outer.addView(content, new LinearLayout.LayoutParams(Math.min(dp(432), available), -2));
         libraryTitle = new TextView(context);
         libraryTitle.setText("Walkthrough library");
-        libraryTitle.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        libraryTitle.setTypeface(menuFont);
         libraryTitle.setTextColor(0xffffedc4);
-        libraryTitle.setTextSize(26);
+        libraryTitle.setTextSize(32);
         content.addView(libraryTitle);
         libraryHint = new TextView(context);
         libraryHint.setTextColor(0xffd0ddd1);
@@ -215,9 +246,9 @@ final class CompanionScreen extends FrameLayout {
         choice.setAllCaps(false);
         choice.setText(label + "   ›");
         choice.setContentDescription("Read the " + label + " walkthrough");
-        choice.setTextSize(18);
+        choice.setTextSize(23);
         choice.setTextColor(0xff22362e);
-        choice.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        choice.setTypeface(menuFont);
         choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         choice.setPadding(dp(18), 0, dp(12), 0);
         android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
@@ -262,16 +293,22 @@ final class CompanionScreen extends FrameLayout {
         button.setAllCaps(false);
         button.setSingleLine();
         button.setTextSize(next == SETTINGS ? 23 : 14);
+        if (next != SETTINGS) {
+            button.setTypeface(menuFont);
+            button.setAutoSizeTextTypeUniformWithConfiguration(12, 22, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
+        if (next == ACHIEVEMENTS) button.setContentDescription("Achievements");
         button.setMinWidth(0);
         button.setPadding(dp(2), 0, dp(2), 0);
         button.setMinHeight(Math.round(52 * getContext().getResources().getDisplayMetrics().density));
         button.setOnClickListener(v -> {
+            stopTyping();
             tab = next;
             listener.selected(tab);
             render();
         });
         tabs.addView(button, next == SETTINGS ? new LinearLayout.LayoutParams(dp(48), -2)
-                : new LinearLayout.LayoutParams(0, -2, 1));
+                : new LinearLayout.LayoutParams(0, -2, next == ACHIEVEMENTS ? 1.6f : next == INVENTORY ? 1.25f : 1));
         return button;
     }
 
@@ -291,6 +328,7 @@ final class CompanionScreen extends FrameLayout {
             tabButtons[i].setVisibility(i == SETTINGS || tabVisible(i) ? View.VISIBLE : View.GONE);
             styleTab(tabButtons[i], tab == i);
         }
+        awardPage.setVisibility(tab == ACHIEVEMENTS ? View.VISIBLE : View.GONE);
         settingsPage.setVisibility(tab == SETTINGS ? View.VISIBLE : View.GONE);
         scroll.setVisibility(tab == INVENTORY ? View.VISIBLE : View.GONE);
         slots.setVisibility(tab == INVENTORY ? View.VISIBLE : View.GONE);
@@ -298,6 +336,12 @@ final class CompanionScreen extends FrameLayout {
         floorButtons.setVisibility(View.GONE);
         if (guide != null) guide.setVisibility(tab == GUIDE ? View.VISIBLE : View.GONE);
         page.setVisibility(View.VISIBLE);
+        if (tab == ACHIEVEMENTS) {
+            page.setVisibility(View.GONE);
+            awardRevision = -1;
+            renderAchievements();
+            return;
+        }
         if (tab == SETTINGS) {
             page.setVisibility(View.GONE);
             renderSettings();
@@ -400,12 +444,175 @@ final class CompanionScreen extends FrameLayout {
         }
     }
 
+    private void stopTyping() {
+        if (passwordField != null) passwordField.setText("");
+        if (!editing) return;
+        editing = false;
+        InputMethodManager keyboard = getContext().getSystemService(InputMethodManager.class);
+        keyboard.hideSoftInputFromWindow(getWindowToken(), 0);
+        typing.editing(false);
+    }
+
+    private EditText accountField(String hint, boolean password) {
+        EditText field = new EditText(getContext());
+        field.setSingleLine();
+        field.setHint(hint);
+        field.setContentDescription(hint);
+        field.setSaveEnabled(false);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | (password
+                ? InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+        field.setImeOptions((password ? EditorInfo.IME_ACTION_DONE : EditorInfo.IME_ACTION_NEXT)
+                | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        field.setTextColor(textColor());
+        field.setHintTextColor(textColor());
+        field.setBackgroundTintList(ColorStateList.valueOf(textColor()));
+        field.setMinHeight(dp(48));
+        field.setPadding(0, dp(6), 0, dp(6));
+        field.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        field.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && !editing) {
+                editing = true;
+                typing.editing(true);
+                field.requestFocus();
+                field.post(() -> getContext().getSystemService(InputMethodManager.class)
+                        .showSoftInput(field, InputMethodManager.SHOW_IMPLICIT));
+            }
+            return false;
+        });
+        awardRows.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        return field;
+    }
+
+    private void loginForm() {
+        EditText username = accountField("Username", false);
+        passwordField = accountField("Password", true);
+        Button submit = new Button(getContext());
+        submit.setText("Sign in");
+        submit.setAllCaps(false);
+        submit.setTypeface(menuFont);
+        submit.setTextSize(22);
+        submit.setTextColor(0xfff5efda);
+        submit.setBackgroundColor(0xff233831);
+        submit.setGravity(Gravity.CENTER);
+        submit.setPadding(0, 0, 0, 0);
+        submit.setOnClickListener(v -> {
+            byte[] name = username.getText().toString().trim().getBytes(StandardCharsets.UTF_8);
+            byte[] password = passwordField.getText().toString().getBytes(StandardCharsets.UTF_8);
+            if (signIn(name, password)) {
+                stopTyping();
+                submit.setEnabled(false);
+            } else {
+                submit.setText("Check username and password");
+            }
+            java.util.Arrays.fill(password, (byte)0);
+        });
+        passwordField.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            submit.performClick();
+            return true;
+        });
+        LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-1, dp(48));
+        action.setMargins(0, dp(12), 0, dp(10));
+        awardRows.addView(submit, action);
+        TextView note = new TextView(getContext());
+        note.setText("Casual mode. Using cheats pauses tracking until you leave the game.");
+        note.setTextSize(14);
+        note.setTextColor(textColor());
+        awardRows.addView(note);
+    }
+
+    private void updateBadges() {
+        int top = awardPage.getScrollY(), bottom = top + awardPage.getHeight();
+        for (int i = 0; i < badgeViews.length; i++) {
+            ImageView icon = badgeViews[i];
+            if (icon.getDrawable() != null) continue;
+            View row = (View) icon.getParent();
+            if (row.getBottom() < top || row.getTop() > bottom) continue;
+            int[] pixels = achievementBadge(awardRevision, i);
+            if (pixels == null) continue;
+            Bitmap bitmap = Bitmap.createBitmap(pixels, 64, 64, Bitmap.Config.ARGB_8888);
+            BitmapDrawable drawable = new BitmapDrawable(getResources(), bitmap);
+            drawable.setFilterBitmap(false);
+            icon.setImageDrawable(drawable);
+        }
+    }
+
+    private void renderAchievements() {
+        String[] rows = achievements(awardRevision);
+        if (rows == null) return;
+        awardRevision = Integer.parseInt(rows[0]);
+        int position = awardPage.getScrollY();
+        stopTyping();
+        passwordField = null;
+        awardRows.removeAllViews();
+        badgeViews = new ImageView[(rows.length - 3) / 4];
+        if ("login".equals(rows[2])) {
+            section(awardRows, "RetroAchievements");
+            if (rows[1].startsWith("Sign-in failed")) {
+                TextView error = new TextView(getContext());
+                error.setText(rows[1]);
+                error.setTextColor(textColor());
+                awardRows.addView(error);
+            }
+            loginForm();
+        } else {
+            section(awardRows, rows[1]);
+        }
+        if ("retry".equals(rows[2])) {
+            Button retry = new Button(getContext());
+            retry.setText("Retry");
+            retry.setOnClickListener(v -> retryAchievements());
+            awardRows.addView(retry);
+        }
+        for (int i = 3; i < rows.length; i += 4) {
+            LinearLayout row = new LinearLayout(getContext());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, dp(14), 0, dp(12));
+            ImageView icon = new ImageView(getContext());
+            icon.setBackgroundColor((textColor() & 0xffffff) | 0x16000000);
+            icon.setScaleType(ImageView.ScaleType.FIT_XY);
+            badgeViews[(i - 3) / 4] = icon;
+            LinearLayout.LayoutParams image = new LinearLayout.LayoutParams(dp(52), dp(52));
+            image.setMarginEnd(dp(12));
+            row.addView(icon, image);
+            LinearLayout copy = new LinearLayout(getContext());
+            copy.setOrientation(LinearLayout.VERTICAL);
+            row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+            awardRows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            TextView title = new TextView(getContext());
+            title.setText(rows[i]);
+            title.setTextSize(23);
+            title.setTypeface(menuFont);
+            boolean earned = "1".equals(rows[i + 3]);
+            title.setTextColor(earned ? 0xff19261f : 0xfff5efda);
+            title.setBackgroundColor(earned ? 0xffefcf81 : 0xff304137);
+            title.setPadding(dp(6), dp(1), dp(6), dp(2));
+            copy.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            TextView detail = new TextView(getContext());
+            detail.setText(rows[i + 1]);
+            detail.setPadding(0, dp(4), 0, 0);
+            detail.setTextSize(15);
+            detail.setTextColor(textColor());
+            copy.addView(detail);
+            TextView progress = new TextView(getContext());
+            progress.setText(rows[i + 2]);
+            progress.setTextSize(14);
+            progress.setTextColor(textColor());
+            progress.setPadding(0, dp(5), 0, 0);
+            copy.addView(progress);
+            View divider = new View(getContext());
+            divider.setBackgroundColor((textColor() & 0xffffff) | 0x33000000);
+            awardRows.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        }
+        awardPage.post(() -> awardPage.scrollTo(0, position));
+    }
+
     private boolean tabVisible(int id) {
-        return id >= INVENTORY && id <= GUIDE && (visibleTabs & (1 << id)) != 0;
+        return id >= INVENTORY && id <= ACHIEVEMENTS && (visibleTabs & (1 << id)) != 0;
     }
 
     private int firstTab() {
-        for (int i = INVENTORY; i <= GUIDE; i++) if (tabVisible(i)) return i;
+        for (int i = INVENTORY; i <= ACHIEVEMENTS; i++) if (tabVisible(i)) return i;
         return SETTINGS;
     }
 
@@ -471,8 +678,10 @@ final class CompanionScreen extends FrameLayout {
     private void section(LinearLayout panel, String name) {
         TextView heading = new TextView(getContext());
         heading.setText(name);
-        heading.setTextSize(18);
-        heading.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        heading.setTextSize(26);
+        heading.setIncludeFontPadding(false);
+        heading.setGravity(Gravity.START);
+        heading.setTypeface(menuFont);
         heading.setTextColor(textColor());
         heading.setPadding(0, dp(10), 0, dp(4));
         panel.addView(heading);
@@ -482,7 +691,7 @@ final class CompanionScreen extends FrameLayout {
         settingsPage.removeAllViews();
         LinearLayout panel = new LinearLayout(getContext());
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(12), 0, dp(12), dp(12));
+        panel.setPadding(dp(16), 0, dp(16), dp(16));
         settingsPage.addView(panel);
         section(panel, "Background");
         LinearLayout colors = new LinearLayout(getContext());
@@ -503,7 +712,7 @@ final class CompanionScreen extends FrameLayout {
         }
         if (theme == CUSTOM) addColorPicker(panel);
         section(panel, "Visible tabs");
-        for (int i = INVENTORY; i <= GUIDE; i++) {
+        for (int i = INVENTORY; i <= ACHIEVEMENTS; i++) {
             final int id = i, bit = 1 << i;
             Switch toggle = new Switch(getContext());
             toggle.setText(i == GUIDE ? "Walkthrough" : TAB_NAMES[i]);
@@ -513,7 +722,8 @@ final class CompanionScreen extends FrameLayout {
             toggle.setMinHeight(dp(48));
             toggle.setOnCheckedChangeListener((v, on) -> {
                 visibleTabs = on ? visibleTabs | bit : visibleTabs & ~bit;
-                preferences.edit().putInt("visibleTabs", visibleTabs).apply();
+                preferences.edit().putInt("visibleTabs", visibleTabs & 7)
+                        .putBoolean("showAwards", tabVisible(ACHIEVEMENTS)).apply();
                 tabButtons[id].setVisibility(on ? View.VISIBLE : View.GONE);
             });
             panel.addView(toggle);

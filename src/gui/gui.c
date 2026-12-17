@@ -41,7 +41,7 @@ typedef struct {
   float ascent, line;
   stbtt_packedchar chars[GLYPHS];
   uint8_t *alpha;
-  SDL_Texture *tex;
+  SDL_Texture *tex, *companion_tex;
   uint64_t used;
 } Face;
 
@@ -60,6 +60,7 @@ static Face *face(int size) {
   if (!f) {
     f = oldest;
     if (f->tex) SDL_DestroyTexture(f->tex);
+    if (f->companion_tex) SDL_DestroyTexture(f->companion_tex);
     free(f->alpha);
     memset(f, 0, sizeof *f);
     f->size = size;
@@ -86,8 +87,9 @@ static Face *face(int size) {
   return f;
 }
 
-static SDL_Texture *face_texture(Face *f) {
-  if (f->tex || !ren) return f->tex;
+static SDL_Texture *face_texture(Face *f, SDL_Renderer *target) {
+  SDL_Texture **texture = target == ren ? &f->tex : &f->companion_tex;
+  if (*texture || !target) return *texture;
   SDL_Surface *s = SDL_CreateSurface(ATLAS_W, f->atlas_h, SDL_PIXELFORMAT_RGBA32);
   if (!s) return NULL;
   for (int y = 0; y < f->atlas_h; y++) {
@@ -97,10 +99,10 @@ static SDL_Texture *face_texture(Face *f) {
       row[x * 4 + 3] = f->alpha[(size_t)y * ATLAS_W + x];
     }
   }
-  f->tex = SDL_CreateTextureFromSurface(ren, s);
+  *texture = SDL_CreateTextureFromSurface(target, s);
   SDL_DestroySurface(s);
-  if (f->tex) SDL_SetTextureBlendMode(f->tex, SDL_BLENDMODE_BLEND);
-  return f->tex;
+  if (*texture) SDL_SetTextureBlendMode(*texture, SDL_BLENDMODE_BLEND);
+  return *texture;
 }
 
 // The glyph for the next character of s (UTF-8), and how many bytes it used.
@@ -128,7 +130,7 @@ static Clay_Dimensions measure(Clay_StringSlice text, Clay_TextElementConfig *co
 static void draw_text(const Clay_RenderCommand *cmd) {
   const Clay_TextRenderData *t = &cmd->renderData.text;
   Face *f = face(t->fontSize);
-  SDL_Texture *tex = face_texture(f);
+  SDL_Texture *tex = face_texture(f, ren);
   if (!tex) return;
   SDL_SetTextureColorMod(tex, (Uint8)t->textColor.r, (Uint8)t->textColor.g, (Uint8)t->textColor.b);
   SDL_SetTextureAlphaMod(tex, (Uint8)t->textColor.a);
@@ -146,9 +148,9 @@ static void draw_text(const Clay_RenderCommand *cmd) {
   }
 }
 
-void gui_label(const char *s, float cx, float cy, float size, UiColor c, uint8_t alpha) {
+static void draw_label(SDL_Renderer *target, bool centered, const char *s, float cx, float cy, float size, UiColor c, uint8_t alpha) {
   Face *f = face((int)roundf(size));
-  SDL_Texture *tex = face_texture(f);
+  SDL_Texture *tex = face_texture(f, target);
   if (!tex) return;
   int32_t len = (int32_t)strlen(s);
   Clay_Dimensions d = measure((Clay_StringSlice){.length = len, .chars = s}, &(Clay_TextElementConfig){.fontSize = (uint16_t)f->size}, NULL);
@@ -158,15 +160,31 @@ void gui_label(const char *s, float cx, float cy, float size, UiColor c, uint8_t
   int x0, y0, x1, y1;
   stbtt_GetCodepointBox(&font, 'H', &x0, &y0, &x1, &y1);
   float cap = (y1 - y0) * stbtt_ScaleForMappingEmToPixels(&font, (float)f->size);
-  float x = roundf(cx - d.width / 2), y = roundf(cy + cap / 2);
+  float x = roundf(centered ? cx - d.width / 2 : cx), y = roundf(cy + cap / 2);
   for (int32_t i = 0; i < len;) {
     int n, g = glyph(s + i, len - i, &n);
     stbtt_aligned_quad q;
     stbtt_GetPackedQuad(f->chars, ATLAS_W, f->atlas_h, g, &x, &y, &q, 1);
     SDL_FRect src = {q.s0 * ATLAS_W, q.t0 * f->atlas_h, (q.s1 - q.s0) * ATLAS_W, (q.t1 - q.t0) * f->atlas_h};
     SDL_FRect dst = {q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0};
-    if (dst.w > 0) SDL_RenderTexture(ren, tex, &src, &dst);
+    if (dst.w > 0) SDL_RenderTexture(target, tex, &src, &dst);
     i += n;
+  }
+}
+
+void gui_label(const char *s, float cx, float cy, float size, UiColor c, uint8_t alpha) {
+  draw_label(ren, true, s, cx, cy, size, c, alpha);
+}
+
+void gui_companion_label(SDL_Renderer *target, const char *s, float x, float cy, int size, int rgb, bool centered) {
+  UiColor c = {rgb >> 16, (rgb >> 8) & 255, rgb & 255};
+  draw_label(target, centered, s, x, cy, size, c, 255);
+}
+
+void gui_companion_close(void) {
+  for (int i = 0; i < ATLAS_SIZES; i++) {
+    SDL_DestroyTexture(faces[i].companion_tex);
+    faces[i].companion_tex = NULL;
   }
 }
 
