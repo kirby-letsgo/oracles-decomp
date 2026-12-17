@@ -7,6 +7,8 @@ val keystore: String? = System.getenv("ORACLES_KEYSTORE")
 
 android {
     namespace = "org.oracles"
+    // Share the game menu face with native Android companion headings.
+    sourceSets.getByName("main").assets.srcDir("../../third_party/fonts")
     compileSdk = 35
     ndkVersion = "27.2.12479018"
 

@@ -21,7 +21,7 @@ int gui_error(int *sel, bool has_log, const GuiTheme *t, const GuiFrame *f) {
   return tapped;
 }
 
-static const char *const pause_labels[PAUSE_ITEMS] = {"Resume", "Save state", "Load state", "Settings", "Cheats", "Quit to menu"};
+static const char *const pause_labels[PAUSE_ITEMS] = {"Resume", "Save state", "Load state", "Settings", "Cheats", "Achievements", "Quit to menu"};
 
 int gui_pause(PauseMenu *m, const GuiTheme *t, const GuiFrame *f) {
   // fits the title, menu rows, the hint and room for a message under them inside the picture;
@@ -68,7 +68,7 @@ int gui_cheats(int *sel, const CheatRow *rows, bool tunes, const GuiTheme *t, co
   return tapped;
 }
 
-bool gui_toast(const char *msg, const char *action, const GuiTheme *t, const GuiFrame *f) {
+bool gui_toast(const char *msg, const char *action, SDL_Texture *badge, const GuiTheme *t, const GuiFrame *f) {
   Clay_ElementId u = Clay_GetElementId((Clay_String){.length = action ? (int32_t)SDL_strlen(action) : 0, .chars = action ? action : ""});
   bool tapped = action && gui_tapped(u);
   CLAY({.id = CLAY_ID("Toast"),
@@ -79,7 +79,10 @@ bool gui_toast(const char *msg, const char *action, const GuiTheme *t, const Gui
                    .childGap = gui_px(14), .childAlignment = {.y = CLAY_ALIGN_Y_CENTER}},
         .backgroundColor = gui_rgb(t->ink),
         .border = {.color = gui_rgb(t->line_strong), .width = CLAY_BORDER_OUTSIDE(1)}}) {
-    mark(true, t->accent);
+    if (badge) {
+      CLAY({.layout = {.sizing = {CLAY_SIZING_FIXED(gui_px(34)), CLAY_SIZING_FIXED(gui_px(34))}},
+            .image = {.imageData = badge}}) {}
+    } else mark(true, t->accent);
     label(msg, 22, t->paper);
     if (action)
       CLAY({.id = u, .layout = {.sizing = {CLAY_SIZING_FIT(0), CLAY_SIZING_GROW(0)}, .padding = {gui_px(12), gui_px(12), 0, 0}, .childAlignment = {.y = CLAY_ALIGN_Y_CENTER}}}) {

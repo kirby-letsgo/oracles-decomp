@@ -38,7 +38,7 @@ typedef struct {
   bool dual_screen;             // Companion display on Android, companion window on desktop
   CompanionTheme companion_theme;
   unsigned companion_color;     // 24-bit RGB for the custom background
-  bool companion_inventory, companion_map;
+  bool companion_inventory, companion_map, companion_achievements;
   bool haptics;                 // a tick when a finger presses a control or taps a menu (Android)
   PadStyle pad_style;           // the names on screen for a controller: Auto follows the pad's type
   Bindings bindings;
@@ -51,7 +51,7 @@ typedef struct {
 
 enum { FF_SPEED_MIN = 2, FF_SPEED_MAX = 8, FF_SPEEDS = FF_SPEED_MAX - FF_SPEED_MIN + 1 };
 
-typedef enum { SET_VOLUME, SET_LOW_HEALTH_BEEP, SET_SCREEN, SET_DUAL_SCREEN, SET_SWAP_SCREENS, SET_SCALE, SET_WIDESCREEN, SET_DIM_SIDES, SET_COLOURS, SET_FULLSCREEN, SET_FAST_TEXT, SET_FAST_MENUS, SET_FF_SPEED, SET_QUICK_SWAP, SET_HOLDABLE_ITEMS, SET_EXTRA_ITEM_HUD, SET_ITEM_HUD_LAYOUT, SET_HAPTICS, SET_CONTROLS, SET_PAD_STYLE, SET_SYNC, SET_PORTABLE, SET_VERSION, SET_ERROR_LOG, SET_MODS, SET_ROWS } SettingsRow;
+typedef enum { SET_VOLUME, SET_LOW_HEALTH_BEEP, SET_SCREEN, SET_DUAL_SCREEN, SET_SWAP_SCREENS, SET_SCALE, SET_WIDESCREEN, SET_DIM_SIDES, SET_COLOURS, SET_FULLSCREEN, SET_FAST_TEXT, SET_FAST_MENUS, SET_FF_SPEED, SET_QUICK_SWAP, SET_HOLDABLE_ITEMS, SET_EXTRA_ITEM_HUD, SET_ITEM_HUD_LAYOUT, SET_HAPTICS, SET_CONTROLS, SET_PAD_STYLE, SET_ACHIEVEMENTS, SET_SYNC, SET_PORTABLE, SET_VERSION, SET_ERROR_LOG, SET_MODS, SET_ROWS } SettingsRow;
 
 typedef struct {
   SettingsRow sel;

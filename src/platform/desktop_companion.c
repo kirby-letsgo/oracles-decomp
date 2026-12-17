@@ -1,20 +1,23 @@
 // The desktop companion lives on the game thread. Each window owns its renderer
 // and textures. An equip click is applied at the next game tick, like Android.
 #include "platform/desktop_companion.h"
+#include "gui/gui.h"
 #include "platform/companion.h"
+#include "platform/achievements.h"
 #include "game/features.h"
 #include "game/game.h"
 #include "wide/item.h"
 #include <string.h>
 
-enum { WIDTH = 320, HEIGHT = 320, TAB_INVENTORY = 1, TAB_MAP, TAB_SETTINGS, TOGGLE_INVENTORY, TOGGLE_MAP, THEME = 6, SLOT = 10, ITEM = 32, FLOOR = 70, CHANNEL = 80, SLIDER_X = 47 };
+enum { WIDTH = 320, HEIGHT = 320, TAB_INVENTORY = 1, TAB_MAP, TAB_AWARDS, TAB_SETTINGS, TOGGLE_INVENTORY, TOGGLE_MAP, TOGGLE_AWARDS, THEME, SLOT = 14, ITEM = 32, FLOOR = 70, CHANNEL = 80, PREVIOUS = 90, NEXT, USERNAME, PASSWORD, SIGN_IN, RETRY, SLIDER_X = 47 };
 enum { INK = 0x19261f, PANEL = 0x304137, PAPER = 0xf5efda, GOLD = 0xefcf81 };
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *icons, *map_texture;
 static GB *game;
 static bool seasons, playable, art_valid, map_valid;
-static int tab = TAB_INVENTORY;
+static int tab = TAB_INVENTORY, award_page;
+static RaInput account = {.editing = -1};
 static Settings *prefs;
 static void (*store_preferences)(void);
 static const char *const theme_names[] = {"Parchment", "Forest", "Black", "Custom"};
@@ -132,7 +135,7 @@ static void inventory(void) {
   }
   bool equip = can_equip();
   if (!owned[selected] || !equip) selected = 0;
-  label(12, 46, "Equipped", page_text());
+  gui_companion_label(renderer, "Equipped", 12, 49, 16, page_text(), false);
   int slots = 2 + features.extra_slots;
   int step = 296 / slots;
   // Biggoron's Sword occupies both hands. A full inventory cannot stow both
@@ -148,7 +151,7 @@ static void inventory(void) {
     label(cell.x+3, cell.y+3, slot_label(i, buf), flash ? INK : PAPER);
     icon(assigned[i], cell, 24);
   }
-  label(12, 112, equip ? "Items" : "Items (equip during play)", page_text());
+  gui_companion_label(renderer, equip ? "Items" : "Items (equip during play)", 12, 115, 16, page_text(), false);
   for (int i = 0; i < count; i++) {
     int id = ids[i];
     SDL_FRect cell = button(equip ? ITEM+id : 0, 12+(i%4)*75, 126+(i/4)*38, 71, 35, selected == id);
@@ -266,7 +269,7 @@ static void color_sliders(void) {
 }
 
 static void settings_page(void) {
-  label(12, 54, "Background", page_text());
+  gui_companion_label(renderer, "Background", 12, 54, 18, page_text(), false);
   for (int i = 0; i < COMPANION_THEMES; i++) {
     bool active = i == (int)prefs->companion_theme;
     SDL_FRect r = button(THEME+i, 12+i*75, 70, 73, 32, active);
@@ -277,13 +280,103 @@ static void settings_page(void) {
     color_sliders();
     top = 216;
   }
-  label(12, top, "Visible tabs", page_text());
-  for (int i = 0; i < 2; i++) {
-    bool shown = i ? prefs->companion_map : prefs->companion_inventory;
-    SDL_FRect r = button(TOGGLE_INVENTORY+i, 12, top+16+i*40, 296, 36, false);
-    label(22, r.y+14, i ? "Map" : "Inventory", PAPER);
-    label(272, r.y+14, shown ? "On" : "Off", shown ? GOLD : PAPER);
+  gui_companion_label(renderer, "Visible tabs", 12, top+3, 18, page_text(), false);
+  const bool shown[] = {prefs->companion_inventory, prefs->companion_map, prefs->companion_achievements};
+  const char *names[] = {"Inventory", "Map", "Achievements"};
+  int step = top == 216 ? 28 : 40;
+  for (int i = 0; i < 3; i++) {
+    SDL_FRect r = button(TOGGLE_INVENTORY+i, 12, top+16+i*step, 296, step-3, false);
+    label(22, r.y+step/2-5, names[i], PAPER);
+    label(272, r.y+step/2-5, shown[i] ? "On" : "Off", shown[i] ? GOLD : PAPER);
   }
+}
+
+static void wrapped(int x, float y, const char *text, int lines) {
+  while (lines-- > 0 && *text) {
+    int n = (int)SDL_min(strlen(text), (size_t)((308-x)/8));
+    if (text[n] && lines) {
+      int space = n;
+      while (space && text[space] != ' ') space--;
+      if (space) n = space;
+    }
+    char part[40];
+    SDL_strlcpy(part, text, n+1);
+    if (!lines && text[n]) SDL_strlcpy(part + n-3, "...", 4);
+    label(x, y, part, page_text());
+    text += n;
+    while (*text == ' ') text++;
+    y += 11;
+  }
+}
+
+static void clear_input(void) {
+  if (account.editing >= 0) ra_edit(&account, window, -1);
+  account = (RaInput){.editing = -1};
+}
+
+static void sign_in(void) {
+  gui_companion_label(renderer, "RetroAchievements", 12, 57, 23, page_text(), false);
+  label(12, 76, "Casual mode", page_text());
+  for (int i = 0; i < 2; i++) {
+    bool active = account.editing == i;
+    int y = 98 + 55*i;
+    gui_companion_label(renderer, i ? "Password" : "Username", 12, y+2, 16, page_text(), false);
+    button(USERNAME+i, 12, y+13, 296, 32, active);
+    char text[36] = {0};
+    if (i) SDL_memset(text, '*', SDL_min(32, strlen(account.password)));
+    else SDL_strlcpy(text, account.name + SDL_max(0, (int)strlen(account.name)-32), sizeof text);
+    if (active) SDL_strlcat(text, "_", sizeof text);
+    label(20, y+25, text, active ? INK : PAPER);
+  }
+  button(SIGN_IN, 12, 215, 296, 32, true);
+  gui_companion_label(renderer, "Sign in", 160, 231, 18, INK, true);
+  wrapped(12, 260, ra_login_failed() ? ra_list()->status : "Using cheats pauses tracking until you leave the game.", 4);
+}
+
+static void achievements(void) {
+  const AchievementList *list = ra_list();
+  if (!ra_username() && !ra_busy()) { sign_in(); return; }
+  if (account.editing >= 0 || account.password[0]) clear_input();
+  if (!list->count) {
+    wrapped(12, 60, list->status, 5);
+    if (ra_can_retry()) {
+      button(RETRY, 12, 135, 296, 32, true);
+      label(140, 147, "Retry", INK);
+    }
+    return;
+  }
+  const int per_page = 3;
+  int pages = (list->count + per_page-1)/per_page;
+  award_page = SDL_clamp(award_page, 0, pages-1);
+  gui_companion_label(renderer, list->status, 12, 52, 18, page_text(), false);
+  char text[96];
+  SDL_snprintf(text, sizeof text, "%d / %d", award_page+1, pages);
+  label(306-strlen(text)*8, 48, text, page_text());
+  for (int i = 0; i < per_page; i++) {
+    int index = award_page * per_page + i;
+    if (index >= list->count) break;
+    const Achievement *a = &list->items[index];
+    int top = 68+i*71;
+    SDL_Texture *badge = ra_badge_texture(renderer, a->id, a->earned);
+    if (badge) {
+      SDL_FRect dst = {12, top+2, 48, 48};
+      SDL_RenderTexture(renderer, badge, NULL, &dst);
+    } else {
+      button(0, 12, top+2, 48, 48, a->earned);
+      gui_companion_label(renderer, "?", 36, top+26, 24, a->earned ? INK : PAPER, true);
+    }
+    button(0, 68, top, 240, 20, a->earned);
+    SDL_snprintf(text, sizeof text, "%.35s", a->title);
+    gui_companion_label(renderer, text, 73, top+10, 16, a->earned ? INK : PAPER, false);
+    wrapped(68, top+25, a->description, 3);
+    const char *state = a->pending ? "Pending" : a->earned ? "Earned" : a->unsupported ? "Unavailable" : a->progress[0] ? a->progress : "Locked";
+    SDL_snprintf(text, sizeof text, "%s   %u pts", state, a->points);
+    label(68, top+58, text, page_text());
+  }
+  button(PREVIOUS, 12, 284, 146, 30, false);
+  button(NEXT, 162, 284, 146, 30, false);
+  label(42, 295, "< Previous", PAPER);
+  label(210, 295, "Next >", PAPER);
 }
 
 static void draw(void) {
@@ -291,18 +384,26 @@ static void draw(void) {
   button_count = 0;
   color(background());
   SDL_RenderClear(renderer);
-  const char *names[] = {"Inventory", "Map", "Settings"};
-  int step = 300 / (1 + prefs->companion_inventory + prefs->companion_map);
+  const char *names[] = {"Inventory", "Map", "Achievements", "Settings"};
+  bool visible[] = {prefs->companion_inventory, prefs->companion_map, prefs->companion_achievements, true};
+  int spare = 300, count = 0;
+  for (int i = 0; i < 4; i++) {
+    if (!visible[i]) continue;
+    spare -= (int)strlen(names[i])*8;
+    count++;
+  }
   int x = 12;
-  for (int id = TAB_INVENTORY; id <= TAB_SETTINGS; id++) {
-    if ((id == TAB_INVENTORY && !prefs->companion_inventory) || (id == TAB_MAP && !prefs->companion_map)) continue;
+  for (int i = 0; i < 4; i++) {
+    if (!visible[i]) continue;
+    int id = TAB_INVENTORY+i;
     bool active = tab == id;
-    const char *name = names[id-TAB_INVENTORY];
-    SDL_FRect cell = button(id, x, 8, step-4, 28, active);
-    label(cell.x + (cell.w-strlen(name)*8)/2, cell.y+10, name, active ? INK : PAPER);
-    x += step;
+    int width = (int)strlen(names[i])*8 + spare/count;
+    SDL_FRect cell = button(id, x, 8, width-4, 28, active);
+    gui_companion_label(renderer, names[i], cell.x + cell.w/2, cell.y+14, 17, active ? INK : PAPER, true);
+    x += width;
   }
   if (tab == TAB_SETTINGS) settings_page();
+  else if (tab == TAB_AWARDS) achievements();
   else if (!loaded()) label(12, 64, tab == TAB_MAP ? "Open a save to see your map." : "Open a save to see your items.", page_text());
   else if (tab == TAB_MAP) map();
   else inventory();
@@ -311,6 +412,7 @@ static void draw(void) {
 
 void companion_clear(void) {
   game = NULL;
+  award_page = 0;
   selected = pending_item = pressed = 0;
   playable = art_valid = map_valid = false;
   flash_end = next_frame = 0;
@@ -334,9 +436,14 @@ bool companion_update(GB *gb, bool is_seasons, bool playing, const uint8_t glyph
     pending_item = 0;
     next_frame = 0;
   }
+  desktop_companion_tick();
+  return saved_extra;
+}
+
+void desktop_companion_tick(void) {
+  if (!window || (tab != TAB_AWARDS && !game)) return;
   Uint64 now = SDL_GetTicks();
   if (now >= next_frame) { draw(); next_frame = now+80; }
-  return saved_extra;
 }
 
 static void place_window(SDL_Window *game_window) {
@@ -365,6 +472,9 @@ static void place_window(SDL_Window *game_window) {
 
 void desktop_companion_close(void) {
   if (!window) return;
+  clear_input();
+  ra_release_textures(renderer);
+  gui_companion_close();
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
   renderer = NULL; window = NULL; icons = map_texture = NULL;
@@ -376,9 +486,12 @@ bool desktop_companion_apply(SDL_Window *game_window, Settings *settings, void (
   prefs = settings;
   store_preferences = store;
   if (!prefs->dual_screen) { desktop_companion_close(); return true; }
-  if ((tab == TAB_INVENTORY && !prefs->companion_inventory) || (tab == TAB_MAP && !prefs->companion_map))
-    tab = prefs->companion_inventory ? TAB_INVENTORY : prefs->companion_map ? TAB_MAP : TAB_SETTINGS;
+  if ((tab == TAB_INVENTORY && !prefs->companion_inventory) || (tab == TAB_MAP && !prefs->companion_map) ||
+      (tab == TAB_AWARDS && !prefs->companion_achievements))
+    tab = prefs->companion_inventory ? TAB_INVENTORY : prefs->companion_map ? TAB_MAP :
+          prefs->companion_achievements ? TAB_AWARDS : TAB_SETTINGS;
   if (window) { draw(); return true; }
+  if (!gui_init(NULL)) return false;
   if (!SDL_CreateWindowAndRenderer("Oracles - Companion", 440, 440,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN, &window, &renderer)) return false;
   SDL_SetWindowMinimumSize(window, WIDTH, HEIGHT);
@@ -399,9 +512,21 @@ static int hit(float x, float y) {
 
 bool desktop_companion_event(const SDL_Event *ev) {
   if (!window || SDL_GetWindowFromEvent(ev) != window) return false;
+  if (tab == TAB_AWARDS && account.editing >= 0) {
+    if (ev->type == SDL_EVENT_WINDOW_FOCUS_LOST) ra_edit(&account, window, -1);
+    if (ra_input(&account, window, ev) || ev->type == SDL_EVENT_KEY_UP) {
+      draw();
+      return true;
+    }
+  }
   // Keyboard shortcuts and controller input still operate the game from either window.
   if (ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_KEY_UP) return false;
   if (ev->type == SDL_EVENT_WINDOW_EXPOSED || ev->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) draw();
+  if (ev->type == SDL_EVENT_MOUSE_WHEEL && tab == TAB_AWARDS) {
+    award_page += ev->wheel.y < 0 ? 1 : ev->wheel.y > 0 ? -1 : 0;
+    draw();
+    return true;
+  }
   float x, y;
   bool down = false, motion = false;
   bool finger = ev->type == SDL_EVENT_FINGER_DOWN || ev->type == SDL_EVENT_FINGER_UP || ev->type == SDL_EVENT_FINGER_MOTION;
@@ -452,12 +577,20 @@ bool desktop_companion_event(const SDL_Event *ev) {
     return true;
   }
   if (action && action == pressed) {
-    if (action <= TAB_SETTINGS) { tab = action; selected = 0; }
-    else if (action == TOGGLE_INVENTORY || action == TOGGLE_MAP || (action >= THEME && action < THEME+COMPANION_THEMES)) {
+    if (action <= TAB_SETTINGS) { clear_input(); tab = action; selected = 0; }
+    else if (action == USERNAME || action == PASSWORD) ra_edit(&account, window, action-USERNAME);
+    else if (action == SIGN_IN) ra_submit(&account, window);
+    else if (action == RETRY) ra_retry();
+    else if (action == TOGGLE_INVENTORY || action == TOGGLE_MAP || action == TOGGLE_AWARDS || (action >= THEME && action < THEME+COMPANION_THEMES)) {
       if (action == TOGGLE_INVENTORY) prefs->companion_inventory = !prefs->companion_inventory;
       else if (action == TOGGLE_MAP) prefs->companion_map = !prefs->companion_map;
+      else if (action == TOGGLE_AWARDS) prefs->companion_achievements = !prefs->companion_achievements;
       else prefs->companion_theme = (CompanionTheme)(action-THEME);
       store_preferences();
+    }
+    else if (action == PREVIOUS || action == NEXT) {
+      int pages = SDL_max(1, (ra_list()->count + 2) / 3);
+      award_page = (award_page + (action == NEXT ? 1 : pages-1)) % pages;
     }
     else if (action >= FLOOR) selected_floor = action-FLOOR;
     else if (action >= ITEM) selected = selected == action-ITEM ? 0 : action-ITEM;

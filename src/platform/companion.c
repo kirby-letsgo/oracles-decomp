@@ -1,3 +1,6 @@
+#include "platform/achievements.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <SDL3/SDL_system.h>
 #include "platform/companion.h"
 #include "game/game.h"
@@ -121,8 +124,11 @@ JNIEXPORT jint JNICALL Java_org_oracles_CompanionScreen_assign(JNIEnv *env, jcla
   return accepted;
 }
 
+static void release_badges(void);
+
 void companion_clear(void) {
   pthread_mutex_lock(&lock);
+  release_badges();
   last_result = 0;
   hasInventoryArt = false;
   memset(packet, 0, HEADER * sizeof(jint));
@@ -204,4 +210,137 @@ bool companion_update(GB *gb, bool seasons, bool playing, const uint8_t glyphs[H
   }
   pthread_mutex_unlock(&lock);
   return assigned && slot >= 2;
+}
+
+// Android polls on its UI thread. Keep a private copy so a game switch or a
+// late network response can never invalidate a row while Java reads it.
+static atomic_bool refreshAwards;
+static int awardRevision;
+static AchievementList awards;
+static SDL_Surface **awardBadges;
+
+// The game thread retains immutable surfaces while the UI may read the
+// snapshot. A page refresh or game change releases the old references.
+static void release_badges(void) {
+  if (!awardBadges) return;
+  for (int i = 0; i < awards.count; i++) SDL_DestroySurface(awardBadges[i]);
+  free(awardBadges);
+  awardBadges = NULL;
+}
+
+static RaInput pendingLogin;
+static bool showLogin, showRetry, retryRequested;
+
+JNIEXPORT jboolean JNICALL Java_org_oracles_CompanionScreen_signIn(JNIEnv *env, jclass cls, jbyteArray name, jbyteArray password) {
+  jsize n = (*env)->GetArrayLength(env, name), p = (*env)->GetArrayLength(env, password);
+  if (!n || !p || n >= (jsize)sizeof pendingLogin.name || p >= (jsize)sizeof pendingLogin.password) return JNI_FALSE;
+  pthread_mutex_lock(&lock);
+  bool accept = showLogin && !pendingLogin.name[0];
+  if (accept) {
+    (*env)->GetByteArrayRegion(env, name, 0, n, (jbyte *)pendingLogin.name);
+    (*env)->GetByteArrayRegion(env, password, 0, p, (jbyte *)pendingLogin.password);
+  }
+  pthread_mutex_unlock(&lock);
+  atomic_store(&refreshAwards, true);
+  return accept;
+}
+
+JNIEXPORT void JNICALL Java_org_oracles_CompanionScreen_retryAchievements(JNIEnv *env, jclass cls) {
+  pthread_mutex_lock(&lock);
+  retryRequested = true;
+  pthread_mutex_unlock(&lock);
+  atomic_store(&refreshAwards, true);
+}
+
+void companion_achievements(void) {
+  if (!atomic_exchange(&refreshAwards, false)) return;
+  pthread_mutex_lock(&lock);
+  RaInput input = pendingLogin;
+  memset(&pendingLogin, 0, sizeof pendingLogin);
+  bool retry = retryRequested;
+  retryRequested = false;
+  pthread_mutex_unlock(&lock);
+  if (input.name[0]) ra_login(input.name, input.password);
+  if (retry && ra_can_retry()) ra_retry();
+  bool login = !ra_busy() && !ra_username();
+  const AchievementList *src = ra_list();
+  size_t size = sizeof(Achievement) * src->count;
+  pthread_mutex_lock(&lock);
+  if (login != showLogin || ra_can_retry() != showRetry || src->count != awards.count || strcmp(src->status, awards.status) ||
+      (size && memcmp(src->items, awards.items, size))) {
+    Achievement *copy = size ? malloc(size) : NULL;
+    if (!size || copy) {
+      if (size) memcpy(copy, src->items, size);
+      release_badges();
+      free(awards.items);
+      showLogin = login;
+      showRetry = ra_can_retry();
+      awards = *src;
+      awards.items = copy;
+      awardRevision++;
+    }
+  }
+  if (awards.count && !awardBadges) awardBadges = calloc(awards.count, sizeof *awardBadges);
+  for (int i = 0; awardBadges && i < awards.count; i++) {
+    if (awardBadges[i]) continue;
+    SDL_Surface *image = ra_badge(awards.items[i].id, awards.items[i].earned);
+    if (image) {
+      image->refcount++;
+      awardBadges[i] = image;
+    }
+  }
+  pthread_mutex_unlock(&lock);
+}
+
+JNIEXPORT jintArray JNICALL Java_org_oracles_CompanionScreen_achievementBadge(JNIEnv *env, jclass cls, jint seen, jint index) {
+  pthread_mutex_lock(&lock);
+  SDL_Surface *badge = awardBadges && seen == awardRevision && index >= 0 && index < awards.count
+                       ? awardBadges[index] : NULL;
+  jintArray result = NULL;
+  if (badge) {
+    result = (*env)->NewIntArray(env, RA_BADGE_SIZE * RA_BADGE_SIZE);
+    if (result) {
+      for (int y = 0; y < RA_BADGE_SIZE; y++)
+        (*env)->SetIntArrayRegion(env, result, y * RA_BADGE_SIZE, RA_BADGE_SIZE,
+                                 (const jint *)((Uint8 *)badge->pixels + y*badge->pitch));
+    }
+  }
+  pthread_mutex_unlock(&lock);
+  return result;
+}
+
+static void set_string(JNIEnv *env, jobjectArray strings, int index, const char *text) {
+  jstring s = (*env)->NewStringUTF(env, text);
+  if (s) {
+    (*env)->SetObjectArrayElement(env, strings, index, s);
+    (*env)->DeleteLocalRef(env, s);
+  }
+}
+
+JNIEXPORT jobjectArray JNICALL Java_org_oracles_CompanionScreen_achievements(JNIEnv *env, jclass cls, jint seen) {
+  atomic_store(&refreshAwards, true);
+  pthread_mutex_lock(&lock);
+  jobjectArray result = NULL;
+  if (seen != awardRevision && awardRevision) {
+    jclass string = (*env)->FindClass(env, "java/lang/String");
+    result = (*env)->NewObjectArray(env, 3 + 4 * awards.count, string, NULL);
+    if (result) {
+      char value[80];
+      snprintf(value, sizeof value, "%d", awardRevision);
+      set_string(env, result, 0, value);
+      set_string(env, result, 1, awards.status);
+      set_string(env, result, 2, showLogin ? "login" : showRetry ? "retry" : "");
+      for (int i = 0; i < awards.count; i++) {
+        const Achievement *a = &awards.items[i];
+        const char *state = a->pending ? "Pending" : a->earned ? "Earned" : a->unsupported ? "Unavailable" : a->progress[0] ? a->progress : "Locked";
+        snprintf(value, sizeof value, "%s  ·  %u pts", state, a->points);
+        set_string(env, result, 3+4*i, a->title);
+        set_string(env, result, 4+4*i, a->description);
+        set_string(env, result, 5+4*i, value);
+        set_string(env, result, 6+4*i, a->earned ? "1" : "0");
+      }
+    }
+  }
+  pthread_mutex_unlock(&lock);
+  return result;
 }
