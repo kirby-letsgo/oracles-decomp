@@ -18,6 +18,7 @@ Play **Oracle of Ages** and **Oracle of Seasons** natively on macOS, Windows, Li
 - **Save states** — 4 slots with thumbnails, plus a Resume state from wherever you last quit
 - **Offline save transfers** — open either game’s **Save files** menu to import or export all three in-game slots as one `.sav` file, or transfer an individual save state and its preview as an `.orstate` file. Save states require the same game and ROM region
 - **Save sync** — your saves and states follow you between desktop and phone, no passwords
+- **[RetroAchievements](https://retroachievements.org/)** — earn softcore achievements in both games and check your badges under **Pause → Achievements** or on the companion screen. Sign in through **Settings** and start each game online once. After that, offline unlocks sync when you reconnect.
 - **Remappable controls** — every button, for keyboard and gamepad
 - **Fast-forward** — hold Tab, or the right trigger; 3x by default, 2x to 8x in Settings
 - **Screen filters** — sharp, scanlines, LCD grid, CRT, or the xBRZ and hqx pixel-art scalers, and true Game Boy Color colours
@@ -25,8 +26,8 @@ Play **Oracle of Ages** and **Oracle of Seasons** natively on macOS, Windows, Li
 - **Quick swap and up to 6 item slots** — optional, off by default
 - **Mods** — Lua folder mods; see [MODDING.md](MODDING.md). The in-app Mods screen is
   hidden until the upcoming mods release.
-- **Android dual-screen support** — use the second screen for touch inventory, maps and walkthroughs. Turn on **Settings → Dual screen** to reveal **Swap screens** and choose which display shows the game. Tap the gear on the companion screen to choose a preset or a custom RGB background and show or hide Inventory, Map, and Guide.
-- **Desktop dual-screen support** — turn on **Settings → Dual screen** for a separate Inventory and Map window. Drag it to a second monitor or keep it beside the game. Its **Settings** tab lets you choose a preset or a custom RGB background and which tabs appear.
+- **Android dual-screen support** — use the second screen for touch inventory, maps, walkthroughs and achievements. Turn on **Settings → Dual screen** to reveal **Swap screens** and choose which display shows the game. Tap the gear on the companion screen to choose a preset or a custom RGB background and which tabs appear.
+- **Desktop dual-screen support** — turn on **Settings → Dual screen** for a separate window with Inventory, Map and Achievements tabs. Drag it to a second monitor or keep it beside the game. Its **Settings** tab lets you choose a preset or a custom RGB background and which tabs appear.
 
 ## Player guides
 
